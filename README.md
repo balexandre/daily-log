@@ -20,6 +20,7 @@ Plain HTML with [Alpine.js](https://alpinejs.dev) and [Tailwind CSS](https://tai
 | `supabase/schema.sql` | The database tables and their privacy rules |
 | `supabase/migrations/` | Changes to an existing database, run once each in order |
 | `scripts/make-config.sh` | Writes `js/config.js` (Supabase URL + publishable key, plus the version, commit and commit date shown in Setup) |
+| `tests/` | Tests, run locally with `npm test` (see [Tests](#tests)) |
 | `docs/mockup/` | The original design mockup as plain HTML. Open `docs/mockup/index.html` in a browser to see every screen |
 | `VERSION` | The app's version number ([semantic versioning](https://semver.org)): bump it in the commit that ships a change |
 | `.github/workflows/pages.yml` | Publishes the site to GitHub Pages on every push to `master` |
@@ -61,6 +62,28 @@ python3 -m http.server 8000
 ```
 
 Then open http://localhost:8000.
+
+### Tests
+
+The tests open the real page in a headless Chromium, with a fake database in place of Supabase
+(`tests/fake-supabase.js`), and check that everything you log, edit or delete is really saved.
+A few unit tests cover the date helpers and the pattern finder. They run locally only; nothing
+runs them on GitHub. They need Node and an internet connection (the page loads Tailwind and Alpine from a CDN).
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install --with-deps chromium
+```
+
+```bash
+npm test
+```
+
+`--with-deps` installs the system libraries Chromium needs (it asks for your password). On WSL
+without it, Chromium fails with `libnss3.so: cannot open shared object file`.
 
 ### 3. Publish on GitHub Pages
 

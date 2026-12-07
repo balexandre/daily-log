@@ -7,3 +7,8 @@ daily-log-*.json
 
 .DS_Store
 _site/
+
+# Tests
+node_modules/
+test-results/
+playwright-report/
