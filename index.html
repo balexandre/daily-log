@@ -18,18 +18,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
 
+  <script src="js/theme.js"></script>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script>
+    // Every colour is a CSS variable (defined below for light and dark), so one class works in both modes.
+    const tone = (name) => `rgb(var(--${name}) / <alpha-value>)`;
     tailwind.config = {
       theme: {
         extend: {
           colors: {
-            ink: '#16181D',
-            muted: '#5B6270',
-            line: '#E3E6EB',
-            ground: '#F5F6F8',
-            accent: { DEFAULT: '#2F5BD3', soft: '#E7EDFC', ink: '#1F45B0' },
-            sym: { DEFAULT: '#B4480F', soft: '#FDEEE4', ink: '#9A3A0A', line: '#F4C9AE' },
+            ground: tone('ground'),     // page background
+            surface: tone('surface'),   // cards, inputs, bars
+            well: tone('well'),         // behind segmented controls, empty squares
+            ink: tone('ink'),           // main text, strong rules
+            paper: tone('paper'),       // text on an ink background
+            sub: tone('sub'),           // secondary text
+            muted: tone('muted'),
+            faint: tone('faint'),       // placeholders, chevrons
+            line: tone('line'),         // card borders
+            rule: tone('rule'),         // grid lines, dividers
+            edge: tone('edge'),         // stronger borders
+            shade: tone('shade'),       // hover tint
+            danger: { DEFAULT: tone('danger'), hover: tone('danger-hover') },
+            accent: { DEFAULT: tone('accent'), soft: tone('accent-soft'), ink: tone('accent-ink'), 'on-ink': tone('accent-on-ink') },
+            sym: { DEFAULT: tone('sym'), soft: tone('sym-soft'), ink: tone('sym-ink'), line: tone('sym-line'), deep: tone('sym-deep') },
           },
           fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
         },
@@ -39,22 +51,75 @@
   <style type="text/tailwindcss">
     @layer components {
       .label { @apply text-xs font-bold uppercase tracking-wider text-muted; }
-      .card { @apply bg-white border border-line rounded-2xl; }
-      .chip { @apply inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-full border border-line bg-white text-sm font-semibold text-ink; }
-      .chip-on { @apply bg-ink border-ink text-white; }
+      .card { @apply bg-surface border border-line rounded-2xl; }
+      .chip { @apply inline-flex items-center justify-center gap-1.5 h-10 px-3.5 rounded-full border border-line bg-surface text-sm font-semibold text-ink; }
+      .chip-on { @apply bg-ink border-ink text-paper; }
       .chip-sym { @apply bg-sym border-sym text-white; }
-      .chip-new { @apply border-dashed border-[#9AA1AD] bg-transparent text-[#3D4350]; }
-      .tile { @apply flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl border border-line bg-white text-xs font-semibold text-ink; }
-      .input { @apply w-full h-12 rounded-xl border border-line bg-white px-3.5 text-base font-semibold text-ink focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
+      .chip-new { @apply border-dashed border-faint bg-transparent text-sub; }
+      .tile { @apply flex flex-col items-center justify-center gap-1.5 h-16 rounded-2xl border border-line bg-surface text-xs font-semibold text-ink; }
+      .input { @apply w-full h-12 rounded-xl border border-line bg-surface px-3.5 text-base font-semibold text-ink focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/20; }
       .btn-primary { @apply flex items-center justify-center w-full h-14 rounded-2xl bg-accent text-white text-base font-bold disabled:opacity-50; }
-      .btn-secondary { @apply inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-[#C9CED6] bg-white text-sm font-semibold text-ink; }
-      .icon-btn { @apply inline-flex items-center justify-center w-11 h-11 rounded-full text-[#3D4350] hover:bg-black/5; }
-      .seg { @apply h-10 rounded-[10px] text-sm font-semibold text-[#3D4350]; }
-      .seg-on { @apply bg-white text-ink shadow-sm; }
+      .btn-secondary { @apply inline-flex items-center justify-center gap-2 h-11 px-4 rounded-xl border border-edge bg-surface text-sm font-semibold text-ink; }
+      .icon-btn { @apply inline-flex items-center justify-center w-11 h-11 rounded-full text-sub hover:bg-shade/5; }
+      .seg { @apply h-10 rounded-[10px] text-sm font-semibold text-sub; }
+      .seg-on { @apply bg-surface text-ink shadow-sm; }
       .vertical { writing-mode: vertical-rl; transform: rotate(180deg); }
     }
   </style>
   <style>
+    /* Colours as "R G B" so Tailwind can add opacity (bg-accent/20). theme.js sets data-theme. */
+    :root {
+      color-scheme: light;
+      --ground: 245 246 248;
+      --surface: 255 255 255;
+      --well: 233 236 240;
+      --ink: 22 24 29;
+      --paper: 255 255 255;
+      --sub: 61 67 80;
+      --muted: 91 98 112;
+      --faint: 154 161 173;
+      --line: 227 230 235;
+      --rule: 238 240 243;
+      --edge: 201 206 214;
+      --shade: 0 0 0;
+      --danger: 198 40 40;
+      --danger-hover: 166 31 31;
+      --accent: 47 91 211;
+      --accent-soft: 231 237 252;
+      --accent-ink: 31 69 176;
+      --accent-on-ink: 157 181 245;
+      --sym: 180 72 15;
+      --sym-soft: 253 238 228;
+      --sym-ink: 154 58 10;
+      --sym-line: 244 201 174;
+      --sym-deep: 122 46 8;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --ground: 14 16 20;
+      --surface: 24 27 33;
+      --well: 34 38 46;
+      --ink: 232 234 239;
+      --paper: 14 16 20;
+      --sub: 190 195 205;
+      --muted: 150 157 170;
+      --faint: 108 115 128;
+      --line: 44 49 58;
+      --rule: 36 40 48;
+      --edge: 70 76 88;
+      --shade: 255 255 255;
+      --danger: 200 52 52;
+      --danger-hover: 222 72 72;
+      --accent: 79 124 236;
+      --accent-soft: 30 42 74;
+      --accent-ink: 165 190 250;
+      --accent-on-ink: 31 69 176;
+      --sym: 196 88 34;
+      --sym-soft: 58 34 22;
+      --sym-ink: 245 170 130;
+      --sym-line: 102 54 30;
+      --sym-deep: 240 165 125;
+    }
     [x-cloak] { display: none !important; }
     .pb-safe { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
   </style>
@@ -77,7 +142,7 @@
     <div class="min-h-screen grid place-items-center px-4">
       <div class="card max-w-sm p-6 flex flex-col gap-2">
         <h1 class="text-xl font-bold">Daily Log can't start</h1>
-        <p class="text-sm text-[#3D4350]" x-text="fatal"></p>
+        <p class="text-sm text-sub" x-text="fatal"></p>
       </div>
     </div>
   </template>
@@ -110,13 +175,13 @@
   <template x-if="!fatal && user">
     <div>
       <!-- Top bar on wider screens -->
-      <header class="hidden md:block bg-white border-b border-line">
+      <header class="hidden md:block bg-surface border-b border-line">
         <div class="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between gap-4">
           <span class="text-lg font-bold tracking-tight">Daily Log</span>
           <nav aria-label="Main" class="flex gap-1">
             <template x-for="item in [['today', 'Today'], ['month', 'Month'], ['patterns', 'Patterns'], ['setup', 'Setup']]" :key="item[0]">
               <a :href="'#' + item[0]" @click="if (item[0] === 'today') { $event.preventDefault(); goToday(); }" class="inline-flex items-center h-9 px-3.5 rounded-full text-sm font-semibold"
-                :class="view === item[0] ? 'bg-accent-soft text-accent-ink' : 'text-[#3D4350] hover:bg-black/5'" x-text="item[1]"></a>
+                :class="view === item[0] ? 'bg-accent-soft text-accent-ink' : 'text-sub hover:bg-shade/5'" x-text="item[1]"></a>
             </template>
           </nav>
           <button class="inline-flex items-center gap-1.5 h-10 px-4 rounded-xl bg-accent text-white text-sm font-bold" @click="openSymptom()">
@@ -147,7 +212,7 @@
 
           <div class="flex flex-wrap gap-2 -mt-1">
             <button class="h-9 px-3.5 rounded-full bg-accent-soft text-accent-ink text-[13px] font-semibold" @click="attempt(() => openCheckin())" x-text="isToday ? 'Evening check-in' : 'Check-in for this day'"></button>
-            <button x-show="!isToday" class="h-9 px-3.5 rounded-full border border-line bg-white text-[13px] font-semibold" @click="goToday()">Back to today</button>
+            <button x-show="!isToday" class="h-9 px-3.5 rounded-full border border-line bg-surface text-[13px] font-semibold" @click="goToday()">Back to today</button>
           </div>
 
           <!-- This day's row of the month grid -->
@@ -155,8 +220,8 @@
             <template x-for="h in habits" :key="h.id">
               <button class="flex-1 min-w-[58px] flex flex-col items-center gap-1 px-0.5" @click="toggleDayMark(h.id)" :aria-pressed="!!dayMarks[h.id]">
                 <span class="w-7 h-7 rounded-md grid place-items-center text-xl font-bold leading-none"
-                  :class="dayMarks[h.id] ? 'bg-ink text-white' : 'border-[1.5px] border-[#C9CED6]'" x-text="dayMarks[h.id] ? '×' : ''"></span>
-                <span class="text-[11px] font-semibold text-[#3D4350] text-center leading-tight" x-text="h.name"></span>
+                  :class="dayMarks[h.id] ? 'bg-ink text-paper' : 'border-[1.5px] border-edge'" x-text="dayMarks[h.id] ? '×' : ''"></span>
+                <span class="text-[11px] font-semibold text-sub text-center leading-tight" x-text="h.name"></span>
               </button>
             </template>
             <button class="flex-1 min-w-[58px] flex flex-col items-center gap-1 text-accent-ink" @click="cursor = { year: +day.slice(0, 4), month: +day.slice(5, 7) - 1 }; go('month')">
@@ -180,7 +245,7 @@
                   <span x-text="s.name"></span>
                 </button>
               </template>
-              <button class="h-[72px] rounded-2xl border-[1.5px] border-dashed border-[#C9CED6] text-[#3D4350] text-[13px] font-semibold flex flex-col items-center justify-center gap-1.5" @click="openSymptom()">
+              <button class="h-[72px] rounded-2xl border-[1.5px] border-dashed border-edge text-sub text-[13px] font-semibold flex flex-col items-center justify-center gap-1.5" @click="openSymptom()">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                 Other
               </button>
@@ -192,35 +257,35 @@
             <h2 class="label">Quick add</h2>
             <div class="grid grid-cols-4 gap-2.5">
               <button class="tile" @click="attempt(() => openMeal())">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 5s1 4 3 4v9"/></svg>
                 Meal
               </button>
               <button class="tile" @click="attempt(() => quickAdd('coffee'))">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5V9zM16 10h1.5a2.5 2.5 0 0 1 0 5H16M8 3v3M12 3v3"/></svg>
                 Coffee +1
               </button>
               <button class="tile" @click="attempt(() => quickAdd('water'))">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></svg>
                 Water +1
               </button>
               <button class="tile" @click="openQuick('drink')">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l-1.5 17a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1L6 3zM6.5 8h11"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12l-1.5 17a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1L6 3zM6.5 8h11"/></svg>
                 Drink
               </button>
               <button class="tile" @click="attempt(() => openCheckin())">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
                 Sleep
               </button>
               <button class="tile" @click="openQuick('stress')">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/></svg>
                 Stress
               </button>
               <button class="tile" @click="openQuick('exercise')">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
                 Exercise
               </button>
               <button class="tile" @click="openQuick('meds')">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#2F5BD3" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/></svg>
+                <svg class="text-accent" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="9" width="18" height="6" rx="3" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/></svg>
                 Meds
               </button>
             </div>
@@ -235,18 +300,18 @@
             <p x-show="!dayEntries.length" class="text-sm text-muted py-2" x-text="isToday ? 'Nothing yet. Tap anything above to start today’s log.' : 'Nothing logged for this day. Anything you add above goes here.'"></p>
             <!-- Keyed on the whole entry so an edited one is redrawn -->
             <template x-for="e in dayEntries" :key="JSON.stringify(e)">
-              <button class="flex gap-3 items-start py-1.5 text-left rounded-xl hover:bg-black/[.03]" x-data="{ d: describe(e) }" @click="editEntry(e)" :aria-label="`Edit ${d.title}`">
+              <button class="flex gap-3 items-start py-1.5 text-left rounded-xl hover:bg-shade/[.03]" x-data="{ d: describe(e) }" @click="editEntry(e)" :aria-label="`Edit ${d.title}`">
                 <span class="w-11 shrink-0 pt-2 text-[13px] font-semibold" :class="d.symptom ? 'text-sym-ink' : 'text-muted'" x-text="timeOf(e.at)"></span>
                 <span class="flex-1 min-w-0 flex flex-col gap-1 rounded-xl px-2.5 py-1.5" :class="d.symptom ? 'bg-sym-soft' : ''">
                   <span class="text-sm" :class="d.symptom ? 'font-bold text-sym-ink' : 'font-semibold'" x-text="d.title"></span>
-                  <span x-show="d.sub" class="text-xs text-[#7A2E08]" x-text="d.sub"></span>
+                  <span x-show="d.sub" class="text-xs text-sym-deep" x-text="d.sub"></span>
                   <span x-show="d.tags.length" class="flex flex-wrap gap-1">
                     <template x-for="t in d.tags" :key="t">
-                      <span class="inline-flex items-center h-[22px] px-2 rounded-full bg-[#EEF0F3] text-[11px] font-semibold text-[#3D4350]" x-text="t"></span>
+                      <span class="inline-flex items-center h-[22px] px-2 rounded-full bg-rule text-[11px] font-semibold text-sub" x-text="t"></span>
                     </template>
                   </span>
                 </span>
-                <svg class="shrink-0 mt-2.5 mr-1" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9AA1AD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                <svg class="shrink-0 mt-2.5 mr-1 text-faint" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
               </button>
             </template>
           </section>
@@ -277,7 +342,7 @@
                     </th>
                   </template>
                   <th class="w-7 md:w-11 align-bottom pb-1.5">
-                    <button class="inline-grid place-items-center w-[22px] h-[22px] md:w-7 md:h-7 rounded-md border-[1.5px] border-dashed border-[#9AA1AD] text-[#3D4350]" aria-label="Add a habit column" @click="openHabitEditor()">
+                    <button class="inline-grid place-items-center w-[22px] h-[22px] md:w-7 md:h-7 rounded-md border-[1.5px] border-dashed border-faint text-sub" aria-label="Add a habit column" @click="openHabitEditor()">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                     </button>
                   </th>
@@ -294,7 +359,7 @@
               </thead>
               <tbody>
                 <template x-for="r in monthRows" :key="r.key">
-                  <tr class="border-b border-[#EEF0F3]" :class="r.isToday ? 'bg-accent-soft' : (r.weekend ? 'bg-ground' : '')">
+                  <tr class="border-b border-rule" :class="r.isToday ? 'bg-accent-soft' : (r.weekend ? 'bg-ground' : '')">
                     <td class="p-0">
                       <button class="flex items-center gap-1 h-[22px] md:h-8 w-full" @click="openNote(r)" :aria-label="`Note for ${r.key}`">
                         <span class="text-[11px] md:text-[13px] font-bold w-4 md:w-5 text-right" x-text="r.n"></span>
@@ -303,27 +368,27 @@
                       </button>
                     </td>
                     <td class="hidden md:table-cell p-0 pl-3 max-w-0 w-full">
-                      <button class="w-full text-left truncate text-sm" :class="r.note ? '' : 'text-[#9AA1AD]'" @click="openNote(r)" x-text="r.note || (r.future ? '' : 'Add a note…')"></button>
+                      <button class="w-full text-left truncate text-sm" :class="r.note ? '' : 'text-faint'" @click="openNote(r)" x-text="r.note || (r.future ? '' : 'Add a note…')"></button>
                     </td>
                     <template x-for="h in habits" :key="h.id">
-                      <td class="border-l border-[#EEF0F3] p-0">
+                      <td class="border-l border-rule p-0">
                         <button class="w-full h-[22px] md:h-8 grid place-items-center text-[15px] md:text-lg font-bold leading-none hover:bg-accent-soft disabled:hover:bg-transparent"
                           :disabled="r.future" @click="toggleMonth(r, h.id)" :aria-pressed="!!r.marks[h.id]" :aria-label="`${h.name}, ${r.key}`"
                           x-text="r.marks[h.id] ? '×' : ''"></button>
                       </td>
                     </template>
-                    <td class="border-l border-[#EEF0F3]"></td>
+                    <td class="border-l border-rule"></td>
                     <template x-for="s in gridSymptoms" :key="s.id">
-                      <td class="border-l border-[#EEF0F3] text-center p-0">
+                      <td class="border-l border-rule text-center p-0">
                         <span x-show="r.severity[s.id] !== undefined" class="inline-grid place-items-center w-5 h-3.5 md:w-7 md:h-5 rounded bg-sym text-white text-[10px] md:text-xs font-bold"
                           x-text="r.severity[s.id] || '✓'"></span>
                       </td>
                     </template>
-                    <td class="border-l border-[#EEF0F3] p-0 pl-2">
+                    <td class="border-l border-rule p-0 pl-2">
                       <div class="relative h-[22px] md:h-8 mx-1">
-                        <span class="absolute inset-y-0 left-1/2 border-l border-dashed border-[#C9CED6]"></span>
+                        <span class="absolute inset-y-0 left-1/2 border-l border-dashed border-edge"></span>
                         <span x-show="r.sleep != null" class="absolute top-1/2 -translate-y-1/2 -ml-1 w-2 h-2 md:w-2.5 md:h-2.5 rounded-full bg-accent"
-                          :style="`left: ${sleepPercent(r.sleep)}%`" :title="r.sleep != null ? formatHours(r.sleep) : ''"></span>
+                          :style="{ left: `${sleepPercent(r.sleep)}%` }" :title="r.sleep != null ? formatHours(r.sleep) : ''"></span>
                       </div>
                     </td>
                   </tr>
@@ -365,7 +430,7 @@
                 <div class="flex-1 grid gap-0.5" style="grid-template-columns: repeat(30, minmax(0, 1fr))">
                   <template x-for="cell in row.cells" :key="cell.key">
                     <span class="block h-[18px] rounded-[3px]" :title="stripLabel(cell.key)"
-                      :class="cell.on ? (row.kind === 'sleep' ? 'bg-muted' : 'bg-sym') : 'bg-[#E9ECF0]'"></span>
+                      :class="cell.on ? (row.kind === 'sleep' ? 'bg-muted' : 'bg-sym') : 'bg-well'"></span>
                   </template>
                 </div>
               </div>
@@ -379,15 +444,15 @@
               <div class="flex justify-between items-start gap-2">
                 <h3 class="text-base font-bold" x-text="f.title"></h3>
                 <span class="shrink-0 inline-flex items-center h-[22px] px-2 rounded-full text-[11px] font-bold"
-                  :class="f.strength === 'Strong' ? 'bg-sym-soft text-sym-ink' : f.strength === 'Likely' ? 'bg-accent-soft text-accent-ink' : 'bg-[#EEF0F3] text-[#3D4350]'"
+                  :class="f.strength === 'Strong' ? 'bg-sym-soft text-sym-ink' : f.strength === 'Likely' ? 'bg-accent-soft text-accent-ink' : 'bg-rule text-sub'"
                   x-text="f.strength"></span>
               </div>
-              <p class="text-sm text-[#3D4350] leading-relaxed" x-text="f.text"></p>
-              <div class="h-2 rounded-full bg-[#EEF0F3] overflow-hidden"><div class="h-2 bg-accent" :style="`width: ${Math.round(f.share * 100)}%`"></div></div>
+              <p class="text-sm text-sub leading-relaxed" x-text="f.text"></p>
+              <div class="h-2 rounded-full bg-rule overflow-hidden"><div class="h-2 bg-accent" :style="`width: ${Math.round(f.share * 100)}%`"></div></div>
             </article>
           </template>
 
-          <div x-show="patterns.loaded && !patterns.findings.length" class="card px-4 py-3.5 text-sm text-[#3D4350] leading-relaxed">
+          <div x-show="patterns.loaded && !patterns.findings.length" class="card px-4 py-3.5 text-sm text-sub leading-relaxed">
             <p x-show="patterns.loggedDays < 14">Keep logging: patterns need about two weeks of days to compare. You have <strong x-text="patterns.loggedDays"></strong> so far.</p>
             <p x-show="patterns.loggedDays >= 14">Nothing stands out yet. The more you log around your symptoms, the clearer this gets.</p>
           </div>
@@ -414,14 +479,14 @@
               <h2 class="label">Symptoms</h2>
               <button class="text-sm font-semibold text-accent" @click="openSymptomEditor()">+ Add symptom</button>
             </div>
-            <div class="card divide-y divide-[#EEF0F3]">
+            <div class="card divide-y divide-rule">
               <template x-for="s in symptoms" :key="s.id">
                 <button class="w-full flex items-center justify-between gap-3 px-4 py-3 text-left" @click="openSymptomEditor(s)">
                   <span class="flex flex-col">
                     <span class="text-[15px] font-semibold" x-text="s.name"></span>
                     <span class="text-xs text-muted" x-text="[s.rating === 'scale' ? 'Rated 1–10' : 'Yes / no', s.show_on_today ? 'on Today' : null, s.ask_in_checkin ? 'in check-in' : null].filter(Boolean).join(' · ')"></span>
                   </span>
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#9AA1AD" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                  <svg class="text-faint" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                 </button>
               </template>
             </div>
@@ -432,7 +497,7 @@
               <h2 class="label">Habits (month grid columns)</h2>
               <button class="text-sm font-semibold text-accent" @click="openHabitEditor()">+ Add habit</button>
             </div>
-            <div class="card divide-y divide-[#EEF0F3]">
+            <div class="card divide-y divide-rule">
               <template x-for="(h, i) in habits" :key="h.id">
                 <div class="flex items-center gap-1 pl-4 pr-1.5 py-1.5">
                   <button class="flex-1 text-left text-[15px] font-semibold py-1.5" @click="openHabitEditor(h)" x-text="h.name"></button>
@@ -467,18 +532,30 @@
           </section>
 
           <section class="flex flex-col gap-2.5">
+            <h2 class="label">Appearance</h2>
+            <div class="card p-4 flex flex-col gap-3">
+              <div class="grid grid-cols-3 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Theme">
+                <template x-for="item in [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]" :key="item[0]">
+                  <button type="button" class="seg" :class="theme === item[0] && 'seg-on'" :aria-pressed="theme === item[0]" @click="setTheme(item[0])" x-text="item[1]"></button>
+                </template>
+              </div>
+              <p class="text-xs text-muted">System follows your device's light or dark setting. Saved on this device.</p>
+            </div>
+          </section>
+
+          <section class="flex flex-col gap-2.5">
             <h2 class="label">Your data</h2>
             <div class="card p-4 flex flex-col gap-3">
-              <p class="text-sm text-[#3D4350]">Signed in as <strong x-text="user?.email"></strong></p>
+              <p class="text-sm text-sub">Signed in as <strong x-text="user?.email"></strong></p>
               <div class="flex flex-wrap gap-2">
                 <button class="btn-secondary" @click="attempt(() => exportData())">Export everything (JSON)</button>
-                <button class="inline-flex items-center justify-center h-11 px-4 rounded-xl bg-[#C62828] hover:bg-[#A61F1F] text-white text-sm font-semibold" @click="attempt(() => signOut())">Sign out</button>
+                <button class="inline-flex items-center justify-center h-11 px-4 rounded-xl bg-danger hover:bg-danger-hover text-white text-sm font-semibold" @click="attempt(() => signOut())">Sign out</button>
               </div>
-              <p class="pt-3 border-t border-[#EEF0F3] text-xs text-muted">
-                Version <strong class="text-[#3D4350]" x-text="build.version"></strong>
+              <p class="pt-3 border-t border-rule text-xs text-muted">
+                Version <strong class="text-sub" x-text="build.version"></strong>
                 · commit
                 <a x-show="build.url" :href="build.url" target="_blank" rel="noopener" class="font-mono font-semibold text-accent" x-text="build.commit"></a>
-                <span x-show="!build.url" class="font-mono font-semibold text-[#3D4350]" x-text="build.commit"></span>
+                <span x-show="!build.url" class="font-mono font-semibold text-sub" x-text="build.commit"></span>
                 <span x-show="build.date" x-text="`· ${build.date}`"></span>
               </p>
             </div>
@@ -487,7 +564,7 @@
       </main>
 
       <!-- Bottom tab bar on phones -->
-      <nav aria-label="Main" class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-line pt-2 pb-safe px-3 grid grid-cols-5 items-center">
+      <nav aria-label="Main" class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-surface border-t border-line pt-2 pb-safe px-3 grid grid-cols-5 items-center">
         <a href="#today" @click.prevent="goToday()" class="flex flex-col items-center gap-0.5 text-[11px]" :class="view === 'today' ? 'font-bold text-accent' : 'font-semibold text-muted'">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>
           Today
@@ -541,7 +618,7 @@
                   <div class="grid grid-cols-10 gap-1">
                     <template x-for="n in 10" :key="n">
                       <button type="button" class="h-10 rounded-[10px] border text-sm font-bold"
-                        :class="form.severity === n ? 'bg-sym border-sym text-white' : 'bg-white border-line'" @click="form.severity = n" x-text="n"></button>
+                        :class="form.severity === n ? 'bg-sym border-sym text-white' : 'bg-surface border-line'" @click="form.severity = n" x-text="n"></button>
                     </template>
                   </div>
                   <div class="flex justify-between text-xs text-muted"><span>Barely there</span><span>Worst ever</span></div>
@@ -568,7 +645,7 @@
                 </section>
                 <label class="flex flex-col gap-2.5">
                   <span class="label">Note <span class="normal-case tracking-normal font-medium">(optional)</span></span>
-                  <textarea class="w-full h-16 rounded-xl border border-line bg-white px-3 py-2.5 text-base resize-none focus:outline-none focus:border-accent" placeholder="Light-sensitive, after screens…" x-model="form.note"></textarea>
+                  <textarea class="w-full h-16 rounded-xl border border-line bg-surface px-3 py-2.5 text-base resize-none focus:outline-none focus:border-accent" placeholder="Light-sensitive, after screens…" x-model="form.note"></textarea>
                 </label>
               </div>
               <div class="px-5 pt-3 pb-safe border-t border-line flex gap-2">
@@ -586,7 +663,7 @@
                 <button type="button" class="icon-btn" aria-label="Close" @click="closeSheet()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               </div>
               <div class="overflow-y-auto px-5 pb-4 flex flex-col gap-5">
-                <div class="grid grid-cols-4 gap-1 p-1 rounded-[14px] bg-[#E9ECF0]" role="group" aria-label="Meal">
+                <div class="grid grid-cols-4 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Meal">
                   <template x-for="m in ['breakfast', 'lunch', 'dinner', 'snack']" :key="m">
                     <button type="button" class="seg capitalize" :class="form.meal === m && 'seg-on'" @click="form.meal = m" x-text="m"></button>
                   </template>
@@ -626,8 +703,8 @@
                 <div class="card flex items-center justify-between gap-2 px-4 py-2.5">
                   <span class="text-[15px] font-semibold">When</span>
                   <div class="flex gap-2">
-                    <input type="date" class="h-10 rounded-[10px] bg-[#EEF0F3] px-2 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
-                    <input type="time" class="h-10 rounded-[10px] bg-[#EEF0F3] px-2 text-base font-bold" x-model="form.time" aria-label="Time">
+                    <input type="date" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
+                    <input type="time" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.time" aria-label="Time">
                   </div>
                 </div>
               </div>
@@ -675,15 +752,15 @@
                     </div>
                     <label class="card flex items-center justify-between px-4 py-2.5">
                       <span class="text-[15px] font-semibold">Minutes</span>
-                      <input type="number" min="0" step="5" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-[#EEF0F3] px-3 text-base font-bold text-right" x-model.number="form.minutes">
+                      <input type="number" min="0" step="5" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model.number="form.minutes">
                     </label>
                   </div>
                 </template>
                 <div class="card flex items-center justify-between gap-2 px-4 py-2.5">
                   <span class="text-[15px] font-semibold">When</span>
                   <div class="flex gap-2">
-                    <input type="date" class="h-10 rounded-[10px] bg-[#EEF0F3] px-2 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
-                    <input type="time" class="h-10 rounded-[10px] bg-[#EEF0F3] px-2 text-base font-bold" x-model="form.time" aria-label="Time">
+                    <input type="date" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
+                    <input type="time" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.time" aria-label="Time">
                   </div>
                 </div>
               </div>
@@ -705,14 +782,14 @@
                 <button type="button" class="icon-btn" aria-label="Close" @click="closeSheet()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               </div>
               <div class="overflow-y-auto px-4 pb-4">
-                <div class="card divide-y divide-[#EEF0F3]">
+                <div class="card divide-y divide-rule">
                   <div class="px-4 py-3.5 flex flex-col gap-2.5">
                     <div class="flex items-center justify-between">
                       <h3 class="text-[15px] font-bold">Sleep last night</h3>
                       <div class="flex items-center gap-2.5">
-                        <button type="button" class="w-10 h-10 rounded-xl border border-line bg-white grid place-items-center" aria-label="Less sleep" @click="stepSleep(-0.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+                        <button type="button" class="w-10 h-10 rounded-xl border border-line bg-surface grid place-items-center" aria-label="Less sleep" @click="stepSleep(-0.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
                         <span class="min-w-[68px] text-center text-base font-bold" x-text="formatHours(form.sleep_hours)"></span>
-                        <button type="button" class="w-10 h-10 rounded-xl border border-line bg-white grid place-items-center" aria-label="More sleep" @click="stepSleep(0.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+                        <button type="button" class="w-10 h-10 rounded-xl border border-line bg-surface grid place-items-center" aria-label="More sleep" @click="stepSleep(0.25)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
                       </div>
                     </div>
                     <div class="grid grid-cols-3 gap-2">
@@ -774,7 +851,7 @@
                 <button type="button" class="icon-btn" aria-label="Close" @click="closeSheet()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               </div>
               <div class="px-5 pb-4">
-                <textarea class="w-full h-28 rounded-xl border border-line bg-white px-3.5 py-3 text-base resize-none focus:outline-none focus:border-accent" placeholder="One line about the day…" x-model="form.note" x-init="$nextTick(() => $el.focus())"></textarea>
+                <textarea class="w-full h-28 rounded-xl border border-line bg-surface px-3.5 py-3 text-base resize-none focus:outline-none focus:border-accent" placeholder="One line about the day…" x-model="form.note" x-init="$nextTick(() => $el.focus())"></textarea>
                 <button x-show="!form.future" type="button" class="mt-2 text-sm font-semibold text-accent" @click="openDay(form.day)">See and edit everything logged that day →</button>
               </div>
               <div class="px-5 pt-3 pb-safe border-t border-line">
@@ -821,14 +898,14 @@
                     <button type="button" class="btn-secondary h-10 shrink-0" @click="addLocation()">Add</button>
                   </div>
                 </section>
-                <div class="card divide-y divide-[#EEF0F3]">
+                <div class="card divide-y divide-rule">
                   <label class="flex items-center justify-between gap-3 px-4 py-3.5">
                     <span class="flex flex-col"><span class="text-[15px] font-semibold">Show on Today</span><span class="text-xs text-muted">One-tap button, and a column in the month grid</span></span>
-                    <input type="checkbox" class="w-[22px] h-[22px] accent-[#2F5BD3]" x-model="form.show_on_today">
+                    <input type="checkbox" class="w-[22px] h-[22px] accent-accent" x-model="form.show_on_today">
                   </label>
                   <label class="flex items-center justify-between gap-3 px-4 py-3.5">
                     <span class="flex flex-col"><span class="text-[15px] font-semibold">Ask about it in check-in</span><span class="text-xs text-muted" x-text="`“Any ${(form.name || 'of it').toLowerCase()} today?”`"></span></span>
-                    <input type="checkbox" class="w-[22px] h-[22px] accent-[#2F5BD3]" x-model="form.ask_in_checkin">
+                    <input type="checkbox" class="w-[22px] h-[22px] accent-accent" x-model="form.ask_in_checkin">
                   </label>
                 </div>
                 <button x-show="form.id" type="button" class="text-sm font-semibold text-sym-ink self-start" @click="attempt(() => archiveSymptom())">Hide this symptom</button>
@@ -866,10 +943,11 @@
 
   <!-- Toast -->
   <div x-show="toast" x-transition class="fixed z-[60] inset-x-4 bottom-28 md:bottom-6 flex justify-center pointer-events-none">
-    <div class="pointer-events-auto flex items-center gap-3 max-w-md rounded-2xl px-4 py-3 text-sm font-semibold text-white shadow-lg"
-      :class="toast?.error ? 'bg-sym' : 'bg-ink'" role="status">
+    <div class="pointer-events-auto flex items-center gap-3 max-w-md rounded-2xl px-4 py-3 text-sm font-semibold shadow-lg"
+      :class="toast?.error ? 'bg-sym text-white' : 'bg-ink text-paper'" role="status">
       <span x-text="toast?.message"></span>
-      <button x-show="toast?.undo" class="text-[#9DB5F5] font-bold" @click="undoToast()">Undo</button>
+      <!-- !! matters: Alpine calls an expression that is a function, which would run the undo right away. -->
+      <button x-show="!!toast?.undo" class="text-accent-on-ink font-bold" @click="undoToast()">Undo</button>
     </div>
   </div>
 </div>

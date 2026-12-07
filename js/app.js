@@ -31,6 +31,7 @@ function app() {
     cursor: { year: new Date().getFullYear(), month: new Date().getMonth() },
     monthRows: [],
     patterns: { loaded: false, loggedDays: 0, findings: [], waiting: [], strips: { rows: [] } },
+    theme: Theme.choice,         // 'system', 'light' or 'dark'
 
     DRINK_TAGS,
 
@@ -250,12 +251,19 @@ function app() {
       this.sheet = null;
       if (id) this.showToast(saved.day === this.day ? 'Changes saved' : `Moved to ${this.shortDate(saved.day)}`);
       else this.showToast(message, { undo: () => this.removeEntry(saved) });
+      await this.refreshMonth();
       return saved;
     },
 
     async removeEntry(entry) {
       await Store.deleteEntry(entry.id);
       this.dayEntries = this.dayEntries.filter((e) => e.id !== entry.id);
+      await this.refreshMonth();
+    },
+
+    // A symptom logged (or undone) while the month grid is open shows up in it right away.
+    refreshMonth() {
+      return this.view === 'month' ? this.loadMonth() : null;
     },
 
     // The Delete button in a panel opened from the timeline.
@@ -639,7 +647,12 @@ function app() {
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     },
 
-    // Setup: symptoms, habits and meal tags ---------------------------------
+    // Setup: appearance, symptoms, habits and meal tags ---------------------
+
+    setTheme(choice) {
+      Theme.set(choice);
+      this.theme = choice;
+    },
 
     // `returnTo` reopens the symptom logger after creating a symptom from it.
     openSymptomEditor(symptom = null, returnTo = null) {

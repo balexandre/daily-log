@@ -16,6 +16,7 @@ Plain HTML with [Alpine.js](https://alpinejs.dev) and [Tailwind CSS](https://tai
 | `js/app.js` | What the screens show and what each button does |
 | `js/store.js` | All reads and writes to Supabase, plus date helpers |
 | `js/patterns.js` | The pattern finder |
+| `js/theme.js` | Light / dark / system theme, applied before the page draws |
 | `supabase/schema.sql` | The database tables and their privacy rules |
 | `supabase/migrations/` | Changes to an existing database, run once each in order |
 | `scripts/make-config.sh` | Writes `js/config.js` (Supabase URL + publishable key, plus the version, commit and commit date shown in Setup) |
