@@ -45,6 +45,7 @@ const Dates = {
   },
   // The moment `hhmm` on the day `key`.
   at(key, hhmm) {
+    if (!key || !hhmm) throw new Error('Pick a day and a time');
     const [h, m] = hhmm.split(':').map(Number);
     const d = Dates.parse(key);
     d.setHours(h, m, 0, 0);
@@ -122,8 +123,15 @@ const Store = {
   },
 
   async signOut() {
-    await this.client.auth.signOut();
+    await this.run(this.client.auth.signOut());
     this.user = null;
+  },
+
+  // Calls back when the session ends, also when Supabase no longer accepts it.
+  onSignedOut(callback) {
+    this.client.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') callback();
+    });
   },
 
   // A new account starts with a few common symptoms, habits and meal tags.
@@ -180,7 +188,7 @@ const Store = {
 
   entries(from, to, kind = null) {
     return this.all(() => {
-      let query = this.table('entries').select('*').gte('day', from).lte('day', to).order('at');
+      let query = this.table('entries').select('*').gte('day', from).lte('day', to).order('at').order('id');
       if (kind) query = query.eq('kind', kind);
       return query;
     });
@@ -232,10 +240,13 @@ const Store = {
   },
 
   async exportAll() {
-    // Each table with a column that gives the pages a stable order.
-    const order = { symptoms: 'created_at', habits: 'created_at', meal_tags: 'created_at', entries: 'at', days: 'day', habit_marks: 'day' };
+    // Each table with columns that order it without ties: otherwise a page can repeat or skip rows.
+    const order = {
+      symptoms: ['created_at', 'id'], habits: ['created_at', 'id'], meal_tags: ['created_at', 'id'],
+      entries: ['at', 'id'], days: ['day'], habit_marks: ['day', 'habit_id'],
+    };
     const tables = Object.keys(order);
-    const rows = await Promise.all(tables.map((name) => this.all(() => this.table(name).select('*').order(order[name]))));
+    const rows = await Promise.all(tables.map((name) => this.all(() => order[name].reduce((query, column) => query.order(column), this.table(name).select('*')))));
     return {
       exported_at: new Date().toISOString(),
       ...Object.fromEntries(tables.map((name, i) => [name, rows[i]])),

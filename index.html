@@ -604,7 +604,7 @@
                 <section class="flex flex-col gap-2.5">
                   <h3 class="label">What is it?</h3>
                   <div class="flex flex-wrap gap-2">
-                    <template x-for="s in symptoms" :key="s.id">
+                    <template x-for="s in symptomChoices" :key="s.id">
                       <button type="button" class="chip" :class="form.symptomId === s.id && 'chip-sym'" @click="pickSymptom(s.id)" x-text="s.name"></button>
                     </template>
                     <button type="button" class="chip chip-new" @click="openSymptomEditor(null, 'symptom')">+ New symptom</button>
@@ -827,8 +827,8 @@
                     <div class="px-4 py-3.5 flex items-center justify-between gap-3">
                       <h3 class="text-[15px] font-bold" x-text="`Any ${s.name.toLowerCase()} today?`"></h3>
                       <div class="flex gap-2">
-                        <button type="button" class="chip rounded-xl w-16" :class="form.asks[s.id] === 'yes' && 'chip-on'" @click="form.asks[s.id] = 'yes'">Yes</button>
-                        <button type="button" class="chip rounded-xl w-16" :class="form.asks[s.id] === 'no' && 'chip-on'" @click="form.asks[s.id] = 'no'">No</button>
+                        <button type="button" class="chip rounded-xl w-16" :class="form.asks?.[s.id] === 'yes' && 'chip-on'" @click="form.asks[s.id] = 'yes'">Yes</button>
+                        <button type="button" class="chip rounded-xl w-16" :class="form.asks?.[s.id] === 'no' && 'chip-on'" @click="form.asks[s.id] = 'no'">No</button>
                       </div>
                     </div>
                   </template>
