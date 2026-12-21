@@ -20,7 +20,7 @@ const Patterns = {
     marks.forEach((m) => dayOf(m.day).marks.add(m.habit_id));
 
     const logged = Dates.range(from, to).filter((key) => byDay[key]);
-    const triggers = this.triggers(habits, entries);
+    const triggers = this.triggers(habits, entries, marks);
     const findings = [];
     const waiting = [];
 
@@ -39,7 +39,7 @@ const Patterns = {
       }
 
       for (const trigger of triggers) {
-        const check = (key, cutoff) => trigger.test(byDay[key], cutoff, byDay[Dates.addDays(key, -1)]);
+        const check = (key, cutoff) => trigger.test(byDay[key], cutoff, byDay[Dates.addDays(key, -1)], key);
         const a = this.tally(withSymptom, (key) => check(key, startedAt[key]));
         const b = this.tally(without, (key) => check(key, null));
         if (a.known < this.MIN_KNOWN_DAYS || b.known < this.MIN_KNOWN_DAYS) continue;
@@ -82,8 +82,8 @@ const Patterns = {
   },
 
   // Each trigger answers, for one day: true, false, or null when that day doesn't say.
-  // `cutoff` is when the symptom started (null on days without it); `previous` is the day before.
-  triggers(habits, entries) {
+  // `cutoff` is when the symptom started (null on days without it); `previous` is the day before; `key` is the date.
+  triggers(habits, entries, marks) {
     const before = (day, cutoff) => day.entries.filter((e) => !cutoff || e.at < cutoff);
     const hasTag = (e, tag) => (e.details?.tags ?? []).includes(tag);
 
@@ -119,7 +119,7 @@ const Patterns = {
         test: (day) => {
           const logged = day.entries.filter((e) => e.kind === 'water').length;
           if (day.row?.water_glasses == null && !logged) return null;
-          return (day.row?.water_glasses ?? logged) < 6;
+          return Math.max(day.row?.water_glasses ?? 0, logged) < 6;
         },
       },
       {
@@ -141,11 +141,16 @@ const Patterns = {
       });
     }
 
-    // Skipping a habit counts only on days where you used the grid at all.
+    // Skipping a habit counts only on days where you used the grid at all, and only once the habit
+    // existed: from the day it was added, or its first mark if you filled in earlier days.
     for (const habit of habits) {
+      const since = [
+        ...(habit.created_at ? [Dates.key(habit.created_at)] : []),
+        ...marks.filter((m) => m.habit_id === habit.id).map((m) => m.day),
+      ].sort()[0] ?? '';
       list.push({
         id: `habit-${habit.id}`, label: `skipping “${habit.name}”`, phrase: `skipped “${habit.name}”`,
-        test: (day) => (day.marks.size ? !day.marks.has(habit.id) : null),
+        test: (day, cutoff, previous, key) => (day.marks.size && key >= since ? !day.marks.has(habit.id) : null),
       });
     }
 
