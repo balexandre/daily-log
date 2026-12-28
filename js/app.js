@@ -1,13 +1,13 @@
 // The Alpine.js component behind index.html: what each screen shows and what each button does.
 
 const DRINK_TAGS = ['Caffeine', 'Alcohol', 'Sugar'];
-const VIEWS = ['today', 'month', 'patterns', 'setup'];
+const VIEWS = ['today', 'month', 'training', 'patterns', 'setup'];
 
 const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
 const byTime = (a, b) => a.at.localeCompare(b.at);
 
 function app() {
-  return {
+  return withTraining({
     ready: false,
     fatal: null,
     busy: false,
@@ -78,6 +78,7 @@ function app() {
         Store.listHabits(),
         Store.listMealTags(),
       ]);
+      await this.loadTraining();
     },
 
     // Runs a button's action: shows any error as a toast and ignores double taps meanwhile.
@@ -125,7 +126,7 @@ function app() {
 
     async route() {
       const view = location.hash.slice(1);
-      this.view = VIEWS.includes(view) ? view : 'today';
+      this.view = VIEWS.includes(view) && (view !== 'training' || this.trainingOn) ? view : 'today';
       this.sheet = null;
       if (!this.user) return;
       try {
@@ -139,6 +140,7 @@ function app() {
       if (view === 'today') return this.loadDay();
       if (view === 'month') return this.loadMonth();
       if (view === 'patterns') return this.loadPatterns();
+      if (view === 'training') return this.loadTraining();
       return this.loadLists();
     },
 
@@ -176,6 +178,7 @@ function app() {
       this.dayMarks = {};
       this.recentMeals = [];
       this.monthRows = [];
+      this.clearTraining();
       this.patterns = { loaded: false, loggedDays: 0, findings: [], waiting: [], strips: { rows: [] } };
       this.day = Dates.key();
       this.auth = { ...this.auth, mode: 'signin', password: '', message };
@@ -277,6 +280,7 @@ function app() {
       const saved = id ? await Store.updateEntry(id, fields) : await Store.addEntry(fields);
       const others = this.dayEntries.filter((e) => e.id !== saved.id);
       this.dayEntries = saved.day === this.day ? [...others, saved].sort(byTime) : others;
+      this.trackSession(saved);
       this.sheet = null;
       if (id) this.showToast(saved.day === this.day ? 'Changes saved' : `Moved to ${this.shortDate(saved.day)}`);
       else this.showToast(message, { undo: () => this.removeEntry(saved) });
@@ -287,6 +291,7 @@ function app() {
     async removeEntry(entry) {
       await Store.deleteEntry(entry.id);
       this.dayEntries = this.dayEntries.filter((e) => e.id !== entry.id);
+      this.trackSession(entry, true);
       await this.refreshMonth();
     },
 
@@ -297,7 +302,7 @@ function app() {
 
     // The Delete button in a panel opened from the timeline.
     async deleteEditedEntry() {
-      const entry = this.dayEntries.find((e) => e.id === this.form.id);
+      const entry = [...this.dayEntries, ...this.sessionLog].find((e) => e.id === this.form.id);
       if (!entry || !confirm(`Delete “${this.describe(entry).title}”?`)) return;
       await this.removeEntry(entry);
       this.sheet = null;
@@ -313,6 +318,7 @@ function app() {
     // Opens the panel an entry was logged with, filled in, to change or delete it.
     editEntry(entry) {
       const d = entry.details || {};
+      if (d.slot && this.training) return this.editSession(entry);
       const when = { id: entry.id, date: entry.day, time: Dates.hhmm(entry.at) };
       if (entry.kind === 'symptom') {
         this.openSymptom(entry.symptom_id);
@@ -360,7 +366,7 @@ function app() {
         case 'water': return { title: 'Water · 1 glass', tags: [] };
         case 'drink': return { title: `Drink · ${d.name}`, tags: d.tags ?? [] };
         case 'stress': return { title: `Stress · ${d.level}`, tags: [] };
-        case 'exercise': return { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
+        case 'exercise': return d.slot ? this.describeSession(d) : { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
         case 'meds': return { title: `Meds · ${d.name}`, tags: [] };
         default: return { title: capitalize(entry.kind), tags: [] };
       }
@@ -778,5 +784,5 @@ function app() {
       await Store.saveMealTag({ id: tag.id, archived: true });
       this.mealTags = this.mealTags.filter((t) => t.id !== tag.id);
     },
-  };
+  });
 }

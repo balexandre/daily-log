@@ -228,6 +228,31 @@ const Store = {
     return this.run(this.table('habit_marks').delete().eq('habit_id', habitId).eq('day', day));
   },
 
+  // Training (optional) -------------------------------------------------------
+
+  // Your training settings, or null when you never turned it on. A database without the
+  // table yet (migration 002) counts as off, so it doesn't bother people who don't use it.
+  async training() {
+    try {
+      return (await this.run(this.table('training').select('*').limit(1)))[0] ?? null;
+    } catch (e) {
+      if (e?.code === 'PGRST205') return null;
+      throw e;
+    }
+  },
+
+  saveTraining(fields) {
+    return this.run(this.table('training').upsert(this.mine(fields), { onConflict: 'user_id' }).select().single());
+  },
+
+  trainingCheckins() {
+    return this.all(() => this.table('training_checkins').select('*').order('week'));
+  },
+
+  saveTrainingCheckin(checkin) {
+    return this.run(this.table('training_checkins').upsert(this.mine(checkin), { onConflict: 'user_id,week' }).select().single());
+  },
+
   // The last few different meals, newest first, so they can be logged again in one tap.
   async recentMeals() {
     const meals = await this.run(this.table('entries').select('details').eq('kind', 'meal').order('at', { ascending: false }).limit(100));
@@ -244,9 +269,14 @@ const Store = {
     const order = {
       symptoms: ['created_at', 'id'], habits: ['created_at', 'id'], meal_tags: ['created_at', 'id'],
       entries: ['at', 'id'], days: ['day'], habit_marks: ['day', 'habit_id'],
+      training: ['user_id'], training_checkins: ['week'],
     };
     const tables = Object.keys(order);
-    const rows = await Promise.all(tables.map((name) => this.all(() => order[name].reduce((query, column) => query.order(column), this.table(name).select('*')))));
+    const rows = await Promise.all(tables.map((name) => this.all(() => order[name].reduce((query, column) => query.order(column), this.table(name).select('*')))
+      .catch((e) => {
+        if (e?.code === 'PGRST205' && name.startsWith('training')) return [];   // migration 002 not run
+        throw e;
+      })));
     return {
       exported_at: new Date().toISOString(),
       ...Object.fromEntries(tables.map((name, i) => [name, rows[i]])),
