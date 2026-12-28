@@ -77,14 +77,14 @@ const Training = {
     return Dates.addDays(key, -((Dates.parse(key).getDay() + 6) % 7));
   },
 
-  // Every calendar week of the plan, in order. A paused week moves the rest along, and the
+  // Every calendar week of the plan, in order, from the week `start` is in. A paused week moves the rest along, and the
   // week after a pause is an easy one before the plan carries on.
   weeks(start, paused = [], length = TRAINING_PLAN.length) {
     const off = new Set(paused);
     const list = [];
     let n = 1;
     let back = false;
-    for (let monday = start; n <= length && list.length < 200; monday = Dates.addDays(monday, 7)) {
+    for (let monday = this.monday(start); n <= length && list.length < 200; monday = Dates.addDays(monday, 7)) {
       if (off.has(monday)) {
         list.push({ monday, type: 'pause', n });
         back = true;

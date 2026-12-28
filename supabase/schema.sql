@@ -88,7 +88,7 @@ create index habit_marks_user_day on public.habit_marks (user_id, day);
 create table public.training (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   enabled boolean not null default false,
-  start_day date not null check (extract(isodow from start_day) = 1),           -- the Monday of week 1
+  start_day date not null,                                                      -- the first day; weeks still run Monday to Sunday
   weeks int not null default 12 check (weeks between 1 and 12),                 -- how long the plan is
   paused_weeks date[] not null default '{}',                                    -- Mondays of weeks off: the plan moves along
   midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- what Wednesday is: weights or an easy ride

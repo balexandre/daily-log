@@ -22,7 +22,7 @@ function trainingPart() {
       this.training = await Store.training();
       if (!this.trainingOn) return;
       this.today = Dates.key();
-      const from = this.training.start_day;
+      const from = Training.monday(this.training.start_day);
       const [entries, days, checkins] = await Promise.all([
         Store.entries(from, this.today, 'exercise'),
         Store.days(from, this.today),
@@ -48,18 +48,17 @@ function trainingPart() {
 
     async toggleTraining() {
       const enabled = !this.trainingOn;
-      await Store.saveTraining({ enabled, start_day: this.training?.start_day ?? Training.monday(Dates.key()) });
+      await Store.saveTraining({ enabled, start_day: this.training?.start_day ?? Dates.key() });
       await this.loadTraining();
       this.showToast(enabled ? 'Training is on' : 'Training is off. What you logged is kept');
     },
 
-    // Any day picks its week: the plan always starts on a Monday.
     async setTrainingStart(day) {
       if (!day) return;
-      await Store.saveTraining({ start_day: Training.monday(day) });
+      await Store.saveTraining({ start_day: day });
       this.shownWeek = null;
       await this.loadTraining();
-      this.showToast(`Week 1 starts ${this.shortDate(this.training.start_day)}`);
+      this.showToast(`The plan starts ${this.shortDate(this.training.start_day)}`);
     },
 
     // A longer plan carries on after the weeks you've done; a shorter one stops earlier.
@@ -103,7 +102,9 @@ function trainingPart() {
     sessionsOf(week) {
       if (!week || week.type === 'pause') return [];
       const next = this.checkinFor(Dates.addDays(week.monday, -7))?.next;
-      return Training.sessions(week, { next, midweek: this.training.midweek });
+      // Days of week 1 before the plan starts have nothing planned and don't count.
+      return Training.sessions(week, { next, midweek: this.training.midweek }).map((s) => (s.day < this.training.start_day
+        ? { slot: s.slot, day: s.day, kind: 'free', title: 'Before you start', core: false } : s));
     },
 
     // The logged entry for a planned session: any day of its week counts.
@@ -136,8 +137,10 @@ function trainingPart() {
       const core = sessions.filter((s) => s.core);
       return {
         core: core.filter((s) => this.logged(s)).length,
+        coreTotal: core.length,
         planned: minutes(core.map((s) => s.minutes)),
         done: minutes(core.map((s) => this.logged(s)?.details.minutes)),
+        walksTotal: sessions.filter((s) => s.kind === 'walk').length,
         walks: sessions.filter((s) => s.kind === 'walk' && this.logged(s)).length,
       };
     },
