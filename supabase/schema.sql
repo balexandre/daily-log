@@ -67,6 +67,7 @@ create table public.days (
   stress text check (stress in ('low', 'medium', 'high')),
   screen_time text check (screen_time in ('under4', '4to8', 'over8')),
   exercise text check (exercise in ('none', 'walk', 'workout')),
+  weight_kg numeric(4, 1) check (weight_kg between 20 and 400),                 -- only used by Training
   updated_at timestamptz not null default now(),
   primary key (user_id, day)
 );
@@ -81,6 +82,29 @@ create table public.habit_marks (
 
 create index habit_marks_user_day on public.habit_marks (user_id, day);
 
+-- The optional Training part (off until someone turns it on in Setup) ----------
+
+-- One row per person who has ever turned it on.
+create table public.training (
+  user_id uuid primary key default auth.uid() references auth.users on delete cascade,
+  enabled boolean not null default false,
+  start_day date not null check (extract(isodow from start_day) = 1),           -- the Monday of week 1
+  paused_weeks date[] not null default '{}',                                    -- Mondays of weeks off: the plan moves along
+  midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- what Wednesday is: weights or an easy ride
+  created_at timestamptz not null default now()
+);
+
+-- The Sunday check-in, one per week.
+create table public.training_checkins (
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  week date not null,                                                           -- that week's Monday
+  energy int check (energy between 1 and 5),
+  pain int check (pain between 0 and 10),
+  blocker text,                                                                 -- what got in the way
+  next text not null default 'same' check (next in ('easier', 'same', 'harder')),
+  primary key (user_id, week)
+);
+
 -- Privacy: you only see your own rows -----------------------------------------
 
 alter table public.symptoms enable row level security;
@@ -89,6 +113,8 @@ alter table public.meal_tags enable row level security;
 alter table public.entries enable row level security;
 alter table public.days enable row level security;
 alter table public.habit_marks enable row level security;
+alter table public.training enable row level security;
+alter table public.training_checkins enable row level security;
 
 create policy "Own symptoms" on public.symptoms for all to authenticated
   using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
@@ -112,4 +138,10 @@ create policy "Own habit marks" on public.habit_marks for all to authenticated
     and exists (select 1 from public.habits h where h.id = habit_id and h.user_id = (select auth.uid()))
   );
 
-grant select, insert, update, delete on public.symptoms, public.habits, public.meal_tags, public.entries, public.days, public.habit_marks to authenticated;
+create policy "Own training" on public.training for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+create policy "Own training check-ins" on public.training_checkins for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+
+grant select, insert, update, delete on public.symptoms, public.habits, public.meal_tags, public.entries, public.days, public.habit_marks, public.training, public.training_checkins to authenticated;
