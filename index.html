@@ -607,8 +607,11 @@
           <!-- Exercises -->
           <section class="card p-4 flex flex-col gap-3">
             <h2 class="text-base font-bold">Exercises</h2>
+            <template x-for="group in [['warmup', 'Warm-up'], ['strength', 'Weights'], ['cardio', 'HIIT without the bike'], ['stretch', 'Stretches']]" :key="group[0]">
+              <div class="flex flex-col gap-2">
+              <h3 class="label" x-text="group[1]"></h3>
             <div class="grid grid-cols-2 gap-2.5">
-              <template x-for="(ex, id) in EXERCISES" :key="id">
+              <template x-for="(ex, id) in Object.fromEntries(Object.entries(EXERCISES).filter(([, e]) => e.group === group[0]))" :key="id">
                 <button class="rounded-2xl border border-line p-2 text-left flex flex-col gap-1" @click="form = { exercise: id }; sheet = 'exercise'">
                   <span class="block" x-html="ex.finishSvg"></span>
                   <span class="text-sm font-bold" x-text="ex.name"></span>
@@ -616,6 +619,8 @@
                 </button>
               </template>
             </div>
+              </div>
+            </template>
           </section>
 
           <!-- Rules -->
@@ -1076,34 +1081,71 @@
                   <button type="button" class="seg" :class="form.size === 'short' && 'seg-on'" :aria-pressed="form.size === 'short'" @click="form.size = 'short'; resetMinutes()">10 minutes</button>
                 </div>
 
-                <section x-show="formSession.kind === 'hiit' && form.size === 'full'" class="flex flex-col gap-2.5">
-                  <h3 class="label" x-text="form.session.pick ? 'Your pick this week' : 'Fancy another one?'"></h3>
-                  <div class="flex flex-wrap gap-2">
-                    <template x-for="h in HIIT_MENU" :key="h.id">
-                      <button type="button" class="chip" :class="form.hiit === h.id && 'chip-on'" @click="form.hiit = h.id; resetMinutes()" x-text="h.name"></button>
+                <!-- HIIT: with or without the bike -->
+                <section x-show="formSession.kind === 'hiit'" class="flex flex-col gap-2">
+                  <h3 class="label">Where do you want to do it?</h3>
+                  <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Place">
+                    <template x-for="(label, place) in HIIT_PLACES" :key="place">
+                      <button type="button" class="seg" :class="hiitPlace === place && 'seg-on'" :aria-pressed="hiitPlace === place" @click="setHiitPlace(place)" x-text="place === 'floor' ? 'Exercises, no bike' : label"></button>
                     </template>
                   </div>
                 </section>
 
+                <!-- From start to finish -->
                 <section class="flex flex-col gap-2.5">
-                  <h3 class="label">What to do</h3>
+                  <h3 class="label">What to do, from start to finish</h3>
                   <div x-show="formSegments" class="card p-3" x-html="formSegments ? Training.chart(formSegments) : ''"></div>
-                  <ol class="list-decimal pl-5 text-[15px] flex flex-col gap-1">
-                    <template x-for="step in formSteps" :key="step"><li x-text="step"></li></template>
-                  </ol>
-                  <div class="flex items-center gap-3 rounded-2xl px-3 py-2.5 text-[#16181d]" :style="`background:${effortInfo(formPlan.effort).color}`">
-                    <span class="text-2xl font-bold" x-text="formPlan.effortTo ? `${formPlan.effort}–${formPlan.effortTo}` : formPlan.effort"></span>
-                    <span class="flex flex-col"><span class="text-sm font-bold" x-text="`${formSession.kind === 'hiit' ? 'The hard parts' : 'Effort'}: ${effortInfo(formPlan.effort).name.toLowerCase()}`"></span><span class="text-xs font-medium" x-text="effortInfo(formPlan.effort).talk"></span></span>
-                  </div>
-                </section>
+                  <template x-for="(phase, i) in formPhases" :key="`${formSession.title} ${form.size} ${i}`">
+                    <article class="flex flex-col gap-2.5" :class="!phase.full && 'card p-4'">
+                      <div class="flex items-center gap-3">
+                        <span class="w-7 h-7 shrink-0 rounded-full grid place-items-center text-sm font-bold bg-ink text-paper" x-text="i + 1"></span>
+                        <div class="flex-1 min-w-0">
+                          <h4 class="text-base font-bold leading-tight" x-text="phase.name"></h4>
+                          <p class="text-xs text-muted" x-text="phase.time"></p>
+                        </div>
+                        <span class="shrink-0 h-7 px-2.5 rounded-full inline-flex items-center text-xs font-bold text-[#16181d]" :style="`background:${effortInfo(phase.effort).color}`" x-text="`Effort ${phase.effort}${phase.effortTo ? '–' + phase.effortTo : ''}`"></span>
+                      </div>
+                      <p x-show="phase.text" class="text-sm text-sub" x-text="phase.text"></p>
+                      <template x-if="phase.parts">
+                        <div class="flex flex-col gap-1.5">
+                          <p class="text-sm font-bold" x-text="phase.title"></p>
+                          <template x-for="(part, j) in phase.parts" :key="j">
+                            <div class="flex items-center gap-3 rounded-xl px-3 py-2 text-[#16181d]" :style="`background:${effortInfo(part[1]).color}`">
+                              <span class="w-[60px] shrink-0 text-base font-bold" x-text="part[0]"></span>
+                              <span class="flex-1 min-w-0 flex flex-col"><span class="text-sm font-bold" x-text="part[2]"></span><span class="text-xs font-medium" x-text="`Effort ${part[1]}: ${effortInfo(part[1]).talk.toLowerCase()}`"></span></span>
+                            </div>
+                          </template>
+                        </div>
+                      </template>
+                      <!-- Warm-ups, HIIT moves and stretches: a row each, tap for how to do it -->
+                      <div x-show="phase.moves.length && !phase.full" class="flex flex-col divide-y divide-rule border-t border-rule">
+                        <template x-for="(id, j) in phase.full ? [] : phase.moves" :key="j">
+                          <details class="group">
+                            <summary class="flex items-center gap-3 py-2 cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                              <span class="w-[72px] shrink-0" x-html="EXERCISES[id].finishSvg"></span>
+                              <span class="flex-1 min-w-0 flex flex-col"><span class="text-sm font-bold" x-text="EXERCISES[id].name"></span><span class="text-xs text-muted" x-text="phase.parts ? phase.parts[0][0] : phase.name === 'Warm up' ? '1 minute' : EXERCISES[id].reps"></span></span>
+                              <span class="text-xs font-semibold text-accent group-open:hidden">How?</span>
+                              <span class="hidden text-xs font-semibold text-accent group-open:inline">Close</span>
+                            </summary>
+                            <div class="pb-3 flex flex-col gap-2.5">
+                      <div class="grid grid-cols-2 gap-2">
+                        <figure><div x-html="EXERCISES[id].startSvg"></div><figcaption class="text-[11px] font-bold text-muted text-center">1 · Start</figcaption></figure>
+                        <figure><div x-html="EXERCISES[id].finishSvg"></div><figcaption class="text-[11px] font-bold text-muted text-center">2 · Move</figcaption></figure>
+                      </div>
+                      <ol class="list-decimal pl-5 text-sm text-sub flex flex-col gap-0.5"><template x-for="step in EXERCISES[id].steps" :key="step"><li x-text="step"></li></template></ol>
+                      <p class="text-xs text-sub"><strong>Watch:</strong> <span x-text="EXERCISES[id].watch"></span></p>
+                      <p class="text-xs text-sub"><strong>If something hurts:</strong> <span x-text="EXERCISES[id].sore"></span></p>
 
-                <section x-show="formMoves.length" class="flex flex-col gap-2.5">
-                  <h3 class="label">The moves</h3>
-                  <template x-for="(id, i) in formMoves" :key="id">
+                            </div>
+                          </details>
+                        </template>
+                      </div>
+                      <!-- Weights: the full card for each move, with the kilos -->
+                      <template x-for="(id, i) in phase.full ? phase.moves : []" :key="id">
                     <article class="card p-4 flex flex-col gap-2.5">
                       <div class="flex items-baseline justify-between gap-2">
                         <h4 class="text-base font-bold" x-text="`${i + 1}. ${EXERCISES[id].name}`"></h4>
-                        <span class="shrink-0 text-sm font-bold text-lift" x-text="formSession.kind === 'hiit' ? '40 s' : EXERCISES[id].reps"></span>
+                        <span class="shrink-0 text-sm font-bold text-lift" x-text="EXERCISES[id].reps"></span>
                       </div>
                       <div class="grid grid-cols-2 gap-2">
                         <figure><div x-html="EXERCISES[id].startSvg"></div><figcaption class="text-[11px] font-bold text-muted text-center">1 · Start</figcaption></figure>
@@ -1117,8 +1159,25 @@
                         <input type="number" min="0" step="0.5" inputmode="decimal" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.kg[id]">
                       </label>
                     </article>
+                      </template>
+                    </article>
                   </template>
                 </section>
+
+                <!-- HIIT: swap -->
+                <details x-show="formSession.kind === 'hiit' && form.size === 'full'" class="card group" :open="!!form.session.pick && !form.id">
+                  <summary class="px-4 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-3">
+                    <span class="flex flex-col"><span class="text-sm font-bold" x-text="form.session.pick ? 'Your pick this week' : 'Want a different one?'"></span><span class="text-xs text-muted" x-text="`Now: ${Training.hiit(form.hiit).name}`"></span></span>
+                    <span class="text-xs font-semibold text-accent group-open:hidden">Swap</span>
+                  </summary>
+                  <div class="px-4 pb-3 flex flex-col gap-1.5">
+                    <template x-for="h in HIIT_MENU.filter((h) => h.place === hiitPlace)" :key="h.id">
+                      <button type="button" class="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left" :class="form.hiit === h.id ? 'border-2 border-ink' : 'border-line'" :aria-pressed="form.hiit === h.id" @click="form.hiit = h.id; resetMinutes()">
+                        <span class="text-sm font-bold" x-text="h.name"></span><span class="text-xs text-muted" x-text="h.short"></span>
+                      </button>
+                    </template>
+                  </div>
+                </details>
 
                 <section x-show="!form.locked" class="flex flex-col gap-2.5">
                   <h3 class="label">How it went</h3>
@@ -1142,7 +1201,7 @@
                       <span class="text-[15px] font-semibold">Kilometres</span>
                       <input type="number" min="0" step="0.1" inputmode="decimal" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.km">
                     </label>
-                    <label x-show="['ride', 'hiit'].includes(formSession.kind)" class="flex items-center justify-between px-4 py-2.5">
+                    <label x-show="formSession.kind === 'ride' || hiitPlace === 'bike'" class="flex items-center justify-between px-4 py-2.5">
                       <span class="text-[15px] font-semibold">Average watts <span class="text-xs font-medium text-muted">optional</span></span>
                       <input type="number" min="0" step="1" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.watts">
                     </label>

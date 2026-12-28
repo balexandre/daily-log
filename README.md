@@ -5,7 +5,7 @@ A small website for logging your day (symptoms, meals, drinks, sleep, habits) to
 - **Today:** one tap to log a symptom, coffee or water; sheets for meals, drinks, stress, exercise and meds; an evening check-in. Step back with ‹ › to see or fill in earlier days, and tap any entry to change or delete it.
 - **Month:** a bullet-journal grid, one row per day and one column per habit. Tap a square to mark it. Symptoms and sleep sit next to the habits so patterns are visible at a glance.
 - **Patterns:** compares days with a symptom against days without it, and lists what shows up clearly more often before it (short sleep, dairy, skipping a habit…). It counts what lines up; it doesn't diagnose.
-- **Training** (optional, off until you turn it on in Setup): a plan of 4, 8 or 12 weeks with one colour per kind of day, a chart of each session, drawings of the exercises, a 1–10 effort scale, planned against done, weight as a 7-day average, and a weekly check-in that makes next week easier or harder. A paused week moves the plan along. Each person turns it on for themselves; nobody else sees it.
+- **Training** (optional, off until you turn it on in Setup): a plan of 4, 8 or 12 weeks with one colour per kind of day, a chart of each session, every step from warm-up to stretching with drawings, HIIT on the bike or with exercises, a 1–10 effort scale, planned against done, weight as a 7-day average, and a weekly check-in that makes next week easier or harder. A paused week moves the plan along. Each person turns it on for themselves; nobody else sees it.
 
 Plain HTML with [Alpine.js](https://alpinejs.dev) and [Tailwind CSS](https://tailwindcss.com) from a CDN, no build step. Data lives in [Supabase](https://supabase.com); hosted on GitHub Pages.
 

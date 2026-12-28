@@ -12,7 +12,7 @@ function trainingPart() {
     shownWeek: null,         // the Monday of the week on the Training screen
     weightInput: '',
 
-    TRAINING_KINDS, PLAN_LENGTHS, EFFORTS, HIIT_MENU, LIFT_MOVES, EXERCISES, TRAINING_RULES,
+    TRAINING_KINDS, PLAN_LENGTHS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES,
 
     get trainingOn() {
       return !!this.training?.enabled;
@@ -217,10 +217,20 @@ function trainingPart() {
       return this.formSession ? Training.segments(this.formSession, this.form.size === 'short') : null;
     },
 
-    get formMoves() {
-      const s = this.formSession;
-      const moves = s?.kind === 'lift' ? LIFT_MOVES : s?.kind === 'hiit' ? HIIT_MENU.find((h) => h.id === s.hiit).moves ?? [] : [];
-      return s?.kind === 'lift' && this.form.size === 'short' ? moves.slice(0, 3) : moves;
+    // From warm-up to stretching: when, how hard and what to do.
+    get formPhases() {
+      return this.formSession ? Training.phases(this.formSession, this.form.size === 'short') : [];
+    },
+
+    get hiitPlace() {
+      return this.form.hiit ? Training.hiit(this.form.hiit).place : null;
+    },
+
+    // On the bike or with exercises: back to the planned one when it fits, otherwise another each week.
+    setHiitPlace(place) {
+      const planned = this.form.session.hiit;
+      this.form.hiit = Training.hiit(planned).place === place ? planned : Training.hiitFor(place, this.form.session.n);
+      this.resetMinutes();
     },
 
     get formPlan() {
@@ -230,24 +240,6 @@ function trainingPart() {
         return { minutes: 10, effort: s.kind === 'hiit' ? Math.min(7, s.effort) : s.effort, effortTo: null };
       }
       return { minutes: s.minutes, effort: s.effort, effortTo: s.effortTo ?? null };
-    },
-
-    // What to do, step by step.
-    get formSteps() {
-      const s = this.formSession;
-      const short = this.form.size === 'short';
-      if (!s) return [];
-      switch (s.kind) {
-        case 'walk': return short ? ['Walk 5 minutes out, 5 minutes back.'] : ['Put your audiobook on.', 'Walk at a pace where you can chat.', 'Short on time? Turn around earlier, it still counts.'];
-        case 'ride': return short ? ['2 min easy, 7 min steady, 1 min easy.'] : ['3 min easy to warm up.', `${s.minutes - 6} min steady: full sentences, but you feel warm.`, '3 min very easy to finish.'];
-        case 'lift': return short
-          ? ['1 round of the first three moves.', 'Stop each set when you could still do 4 more.']
-          : ['4 min of marching and arm circles to warm up.', `${s.rounds} ${s.rounds === 1 ? 'round' : 'rounds'} of all ${LIFT_MOVES.length} moves, 1 min rest between moves.`, 'Stop each set when you could still do 4 more.'];
-        case 'hiit': return short
-          ? ['3 min easy.', '4 × 30 s hard, 30 s easy.', '3 min easy.']
-          : ['6 min easy to warm up.', `${Training.hiitHow(s)}.`, '5 min very easy to finish.'];
-        default: return [];
-      }
     },
 
     resetMinutes() {
