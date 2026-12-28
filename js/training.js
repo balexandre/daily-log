@@ -24,34 +24,51 @@ const EFFORTS = [
   { n: 10, color: '#E85555', name: 'Everything', talk: 'Nothing left', hold: 'Seconds. Not used in this plan' },
 ];
 
-// The HIIT menu. `main(e)` gives the hard part as [minutes, effort] pieces, e being the target effort.
+// The HIIT menu: on the bike, or with exercises and no bike. `main(e)` gives the hard part as
+// [minutes, effort] pieces, e being the target effort. `parts(e)` says the same in words: what to
+// repeat, as [how long, effort, what to do], and `title` how often.
 const times = (n, make) => Array.from({ length: n }, (_, i) => make(i)).flat();
 const blocks = (n, rest, make) => times(n, (i) => [...(i ? [[rest, 2]] : []), ...make()]);
+const PUSH = 'Heavier gear or faster legs';
+const SPIN = 'Light gear, keep the legs turning';
+const MOVE = 'Do the move, quick but tidy';
+const REST = 'Rest, and get ready for the next move';
 const HIIT_MENU = [
-  { id: 1, name: 'One-minutes', how: '8 × 1 min hard, 1 min easy', main: (e) => times(8, () => [[1, e], [1, 3]]) },
-  { id: 2, name: '30/30', how: '{blocks} blocks of 6 × 30 s hard, 30 s easy, 3 min easy between blocks', main: (e, n = 2) => blocks(n, 3, () => times(6, () => [[0.5, e], [0.5, 3]])) },
-  { id: 3, name: 'Pyramid', how: '1-2-3-2-1 min hard, the same time easy after each', main: (e) => [1, 2, 3, 2, 1].flatMap((m) => [[m, e], [m, 3]]) },
-  { id: 4, name: 'Hills', how: '5 × 2 min in a heavy gear with slow legs, seated; 2 min easy', main: (e) => times(5, () => [[2, e], [2, 3]]) },
-  { id: 5, name: 'Music', how: 'Hard in every chorus (or on every climb in Zwift), easy between. The chart is an example', main: (e) => times(5, () => [[2.5, 3], [1, e]]) },
-  { id: 6, name: 'Off the bike', how: '3 rounds of 5 moves: 40 s on, 20 s rest', moves: ['squat', 'stepup', 'march', 'sidestep', 'bridge'], main: (e) => times(15, () => [[40 / 60, e], [20 / 60, 2]]) },
-  { id: 7, name: '40/20', how: '2 blocks of 8 × 40 s hard, 20 s easy, 4 min easy between blocks', main: (e) => blocks(2, 4, () => times(8, () => [[40 / 60, e], [20 / 60, 3]])) },
-  { id: 8, name: 'Over-unders', how: '3 × 6 min, switching effort every minute; 3 min easy between', main: (e) => blocks(3, 3, () => times(3, () => [[1, e - 2], [1, e]])) },
+  { id: 1, place: 'bike', name: 'One-minutes', short: '8 × 1 min hard', title: '8 times:', parts: (e) => [['1 min', e, PUSH], ['1 min', 3, SPIN]], main: (e) => times(8, () => [[1, e], [1, 3]]) },
+  { id: 2, place: 'bike', name: '30/30', short: '30 s hard, 30 s easy', title: '6 times is one block. Do {blocks} blocks, with 3 min easy between them:', parts: (e) => [['30 s', e, PUSH], ['30 s', 3, SPIN]], main: (e, n = 2) => blocks(n, 3, () => times(6, () => [[0.5, e], [0.5, 3]])) },
+  { id: 3, place: 'bike', name: 'Pyramid', short: '1, 2, 3, 2, 1 min hard', title: 'Five hard parts: 1, 2, 3, 2 and 1 min. After each one, go easy for just as long:', parts: (e) => [['1–3 min', e, PUSH], ['Same', 3, SPIN]], main: (e) => [1, 2, 3, 2, 1].flatMap((m) => [[m, e], [m, 3]]) },
+  { id: 4, place: 'bike', name: 'Hills', short: '5 × 2 min climbing', title: '5 times:', parts: (e) => [['2 min', e, 'Heavy gear, slow legs, seated, like climbing a hill'], ['2 min', 3, SPIN]], main: (e) => times(5, () => [[2, e], [2, 3]]) },
+  { id: 5, place: 'bike', name: 'Music', short: 'Hard in every chorus', title: 'About 18 min of your favourite songs. The chart is an example:', parts: (e) => [['Chorus', e, PUSH], ['The rest', 3, SPIN]], main: (e) => times(5, () => [[2.5, 3], [1, e]]) },
+  { id: 7, place: 'bike', name: '40/20', short: '40 s hard, 20 s easy', title: '8 times is one block. Do 2 blocks, with 4 min easy between them:', parts: (e) => [['40 s', e, PUSH], ['20 s', 3, SPIN]], main: (e) => blocks(2, 4, () => times(8, () => [[40 / 60, e], [20 / 60, 3]])) },
+  { id: 8, place: 'bike', name: 'Over-unders', short: 'Switch effort every minute', title: '3 times is one block. Do 3 blocks, with 3 min easy between them:', parts: (e) => [['1 min', e - 2, 'A pace you could keep up'], ['1 min', e, PUSH]], main: (e) => blocks(3, 3, () => times(3, () => [[1, e - 2], [1, e]])) },
+  { id: 6, place: 'floor', name: 'Strong legs', short: '5 moves, 3 rounds', moves: ['squat', 'stepup', 'march', 'sidestep', 'bridge'], title: 'All 5 moves is one round. Do 3 rounds:', parts: (e) => [['40 s', e, MOVE], ['20 s', 2, REST]], main: (e) => times(15, () => [[40 / 60, e], [20 / 60, 2]]) },
+  { id: 9, place: 'floor', name: 'Boxer', short: '4 moves, 4 rounds', moves: ['punch', 'squat', 'march', 'sidestep'], title: 'All 4 moves is one round. Do 4 rounds:', parts: (e) => [['40 s', e, MOVE], ['20 s', 2, REST]], main: (e) => times(16, () => [[40 / 60, e], [20 / 60, 2]]) },
+  { id: 10, place: 'floor', name: 'Quick feet', short: '4 moves, 5 fast rounds', moves: ['kneecross', 'lunge', 'sidestep', 'punch'], title: 'All 4 moves is one round. Do 5 rounds:', parts: (e) => [['30 s', e, MOVE], ['20 s', 2, REST]], main: (e) => times(20, () => [[0.5, e], [20 / 60, 2]]) },
 ];
+const HIIT_PLACES = { bike: 'On the bike', floor: 'Exercises' };
+
+const WARMUP_MOVES = ['march', 'armcircle', 'hinge', 'legswing'];
+const STRETCHES = {   // about 1 minute each
+  ride: ['quad', 'hamstring', 'calf', 'hipflexor', 'figure4'],
+  hiit: ['quad', 'hamstring', 'calf', 'hipflexor', 'figure4'],
+  lift: ['chest', 'hamstring', 'hipflexor', 'kneehug'],
+  walk: ['calf', 'hamstring'],
+};
 
 const LIFT_MOVES = ['squat', 'row', 'bridge', 'press', 'stepup', 'deadbug'];
 
 // ride: Tuesday minutes · rounds: Wednesday weights · hiit: menu id · effort (to): HIIT target · extra: optional Sunday ride
 const TRAINING_PLAN = [
   { ride: 20, rounds: 1, hiit: 1, effort: 7, extra: 0 },
-  { ride: 25, rounds: 2, hiit: 2, effort: 7, extra: 0 },
+  { ride: 25, rounds: 2, hiit: 6, effort: 7, extra: 0 },
   { ride: 30, rounds: 2, hiit: 3, effort: 8, extra: 0 },
-  { ride: 25, rounds: 1, hiit: 5, effort: 7, extra: 0, label: 'Easy week' },
+  { ride: 25, rounds: 1, hiit: 9, effort: 7, extra: 0, label: 'Easy week' },
   { ride: 30, rounds: 2, hiit: 4, effort: 8, extra: 45 },
-  { ride: 35, rounds: 3, hiit: 6, effort: 8, extra: 45 },
+  { ride: 35, rounds: 3, hiit: 10, effort: 8, extra: 45 },
   { ride: 40, rounds: 3, hiit: 7, effort: 8, effortTo: 9, extra: 50 },
   { ride: 30, rounds: 2, hiit: 5, effort: 7, extra: 0, label: 'Easy week', pick: true },
   { ride: 40, rounds: 3, hiit: 8, effort: 8, extra: 60 },
-  { ride: 45, rounds: 3, hiit: 3, effort: 8, effortTo: 9, extra: 60 },
+  { ride: 45, rounds: 3, hiit: 6, effort: 8, effortTo: 9, extra: 60 },
   { ride: 45, rounds: 3, hiit: 2, blocks: 3, effort: 8, effortTo: 9, extra: 60 },
   { ride: 30, rounds: 2, hiit: 1, effort: 7, extra: 0, label: 'Easy finish', note: 'Same HIIT as week 1 at the same effort: compare your watts.' },
 ];
@@ -132,6 +149,7 @@ const Training = {
         s.title = `HIIT · ${this.hiit(s.hiit).name}`;
         s.minutes = this.total(this.segments(s));
       }
+      s.n = week.n;
       return s;
     });
   },
@@ -140,15 +158,71 @@ const Training = {
     return HIIT_MENU.find((h) => h.id === id);
   },
 
-  hiitHow(session) {
-    return this.hiit(session.hiit).how.replace('{blocks}', session.hiit === 2 ? session.blocks ?? 2 : '');
+  // Another HIIT for the other place, a different one each week.
+  hiitFor(place, week = 1) {
+    const list = HIIT_MENU.filter((h) => h.place === place);
+    return list[(week - 1) % list.length].id;
+  },
+
+  // A session from start to finish: every phase says when, how hard, and exactly what to do.
+  // `outside` phases (before getting on the bike, stretching) come on top of the session's minutes.
+  phases(session, short = false) {
+    const list = [];
+    const add = (name, minutes, effort, text, more = {}) => list.push({ name, minutes, effort, text, moves: [], ...more });
+    const stretch = (outside = true) => {
+      const moves = STRETCHES[session.kind].slice(0, short ? 2 : undefined);
+      add('Stretch', moves.length, 1, 'Slowly, without bouncing. It may pull a little, never hurt.', { moves, outside });
+    };
+    if (session.kind === 'walk') {
+      add('Walk', short ? 10 : session.minutes, 3, short ? '5 minutes out, 5 minutes back.' : 'With your audiobook, at a pace where you can chat. Short on time? Turn around earlier, it still counts.');
+      stretch();
+    } else if (session.kind === 'ride') {
+      if (!short) add('Before you get on', 2, 2, 'Wake up your hips.', { moves: ['legswing', 'hinge'], outside: true });
+      add('Warm up on the bike', short ? 2 : 3, 3, 'Light gear, easy legs.');
+      add('Ride steady', short ? 7 : session.minutes - 6, session.effort, 'A gear where you still speak in full sentences, but feel warm.');
+      add('Cool down on the bike', short ? 1 : 3, short ? 3 : 2, 'Light gear, let your breathing calm down.');
+      stretch();
+    } else if (session.kind === 'lift') {
+      add('Warm up', short ? 3 : 4, 3, 'One minute of each, slowly and easily.', { moves: WARMUP_MOVES.slice(0, short ? 3 : 4) });
+      add('Weights', short ? 7 : session.minutes - 4, session.effort, `${short || session.rounds === 1 ? 'Go through the moves once' : `Go through all the moves, ${session.rounds} times in total`}. Rest 1 minute between moves. Stop each one when you could still do 4 more.`, { moves: short ? LIFT_MOVES.slice(0, 3) : LIFT_MOVES, full: true });
+      stretch();
+    } else if (session.kind === 'hiit') {
+      const menu = this.hiit(session.hiit);
+      const bike = menu.place === 'bike';
+      const effort = short ? Math.min(7, session.effort) : session.effort;
+      const main = short
+        ? { title: bike ? '4 times:' : 'One time each:', parts: bike ? [['30 s', effort, PUSH], ['30 s', 3, SPIN]] : [['30 s', effort, MOVE], ['30 s', 2, REST]], moves: times(4, (i) => (menu.moves ? [menu.moves[i]] : [])) }
+        : { title: menu.title.replace('{blocks}', session.blocks ?? 2), parts: menu.parts(effort), moves: menu.moves ?? [] };
+      if (bike) {
+        if (!short) add('Before you get on', 2, 2, 'Wake up your hips.', { moves: ['legswing', 'hinge'], outside: true });
+        add('Warm up on the bike', short ? 3 : 6, 3, short ? 'Light gear, easy legs.' : 'Start in a light gear. In the last 2 minutes, let your legs turn a bit faster.');
+      } else {
+        add('Warm up', short ? 3 : 6, 3, 'One minute of each, slowly and easily.', { moves: short ? WARMUP_MOVES.slice(0, 3) : [...WARMUP_MOVES, 'sidestep', 'squat'] });
+      }
+      add(bike ? 'Hard and easy, on the bike' : 'Hard and rest', Math.round(this.total(this.segments(session, short)) - (short ? 6 : 11)), effort, '', { ...main, effortTo: short ? null : session.effortTo });
+      if (bike) {
+        add('Cool down on the bike', short ? 3 : 5, 2, 'Very light gear, let your breathing calm down.');
+        stretch();
+      } else if (short) {
+        add('Cool down', 3, 2, 'Walk around for 1 minute, then stretch.', { moves: STRETCHES.hiit.slice(0, 2) });
+      } else {
+        add('Cool down and stretch', 5, 1, 'Walk around until you can talk normally, then stretch slowly.', { moves: STRETCHES.hiit.filter((m) => m !== 'hipflexor') });
+      }
+    }
+    // When each phase is, counted from the start of the session.
+    let at = 0;
+    for (const phase of list) {
+      phase.time = phase.outside ? `${phase.minutes} min extra` : `${at}–${at + phase.minutes} min`;
+      if (!phase.outside) at += phase.minutes;
+    }
+    return list;
   },
 
   // A session as [minutes, effort] pieces, for the chart. Null when a chart says nothing (weights).
   segments(session, short = false) {
     if (session.kind === 'hiit') {
-      if (short) return [[3, 3], ...times(4, () => [[0.5, Math.min(7, session.effort)], [0.5, 3]]), [3, 2]];
       const menu = this.hiit(session.hiit);
+      if (short) return [[3, 3], ...times(4, () => [[0.5, Math.min(7, session.effort)], [0.5, menu.place === 'bike' ? 3 : 2]]), [3, 2]];
       return [[6, 3], ...menu.main(session.effort, session.hiit === 2 ? session.blocks : undefined), [5, 2]];
     }
     if (session.kind === 'ride') return short ? [[2, 3], [7, session.effort], [1, 3]] : [[3, 3], [session.minutes - 6, session.effort], [3, 2]];
@@ -167,6 +241,7 @@ const Training = {
   facts(session) {
     if (session.kind === 'free') return '';
     return [
+      session.kind === 'hiit' ? HIIT_PLACES[this.hiit(session.hiit).place].toLowerCase() : null,
       session.kind === 'walk' ? `about ${session.minutes} min` : `${session.minutes} min`,
       session.rounds ? `${session.rounds} ${session.rounds === 1 ? 'round' : 'rounds'} of ${LIFT_MOVES.length} × 10` : null,
       `effort ${this.effortLabel(session)}`,
