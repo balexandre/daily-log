@@ -68,8 +68,10 @@ const TRAINING_RULES = [
   ['Success is sessions done,', 'not kilos.'],
 ];
 
+// The lengths to choose from: each one ends with an easy week.
+const PLAN_LENGTHS = [4, 8, 12];
+
 const Training = {
-  WEEKS: TRAINING_PLAN.length,
 
   monday(key) {
     return Dates.addDays(key, -((Dates.parse(key).getDay() + 6) % 7));
@@ -77,12 +79,12 @@ const Training = {
 
   // Every calendar week of the plan, in order. A paused week moves the rest along, and the
   // week after a pause is an easy one before the plan carries on.
-  weeks(start, paused = []) {
+  weeks(start, paused = [], length = TRAINING_PLAN.length) {
     const off = new Set(paused);
     const list = [];
     let n = 1;
     let back = false;
-    for (let monday = start; n <= this.WEEKS && list.length < 200; monday = Dates.addDays(monday, 7)) {
+    for (let monday = start; n <= length && list.length < 200; monday = Dates.addDays(monday, 7)) {
       if (off.has(monday)) {
         list.push({ monday, type: 'pause', n });
         back = true;

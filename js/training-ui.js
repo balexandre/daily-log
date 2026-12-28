@@ -12,7 +12,7 @@ function trainingPart() {
     shownWeek: null,         // the Monday of the week on the Training screen
     weightInput: '',
 
-    TRAINING_KINDS, EFFORTS, HIIT_MENU, LIFT_MOVES, EXERCISES, TRAINING_RULES,
+    TRAINING_KINDS, PLAN_LENGTHS, EFFORTS, HIIT_MENU, LIFT_MOVES, EXERCISES, TRAINING_RULES,
 
     get trainingOn() {
       return !!this.training?.enabled;
@@ -62,6 +62,13 @@ function trainingPart() {
       this.showToast(`Week 1 starts ${this.shortDate(this.training.start_day)}`);
     },
 
+    // A longer plan carries on after the weeks you've done; a shorter one stops earlier.
+    async setPlanLength(weeks) {
+      await Store.saveTraining({ start_day: this.training.start_day, weeks });
+      await this.loadTraining();
+      this.showToast(`The plan is ${weeks} weeks`);
+    },
+
     async setMidweek(midweek) {
       await Store.saveTraining({ start_day: this.training.start_day, midweek });
       await this.loadTraining();
@@ -70,7 +77,7 @@ function trainingPart() {
     // Weeks and days -----------------------------------------------------------
 
     get trainingWeeks() {
-      return this.training ? Training.weeks(this.training.start_day, this.training.paused_weeks) : [];
+      return this.training ? Training.weeks(this.training.start_day, this.training.paused_weeks, this.training.weeks) : [];
     },
 
     // The week a day is in, or the first or last one when it's outside the plan.
@@ -106,7 +113,7 @@ function trainingPart() {
     },
 
     weekTitle(week) {
-      return week?.type === 'pause' ? 'Paused week' : week?.type === 'comeback' ? 'Easy week back' : `Week ${week?.n} of ${Training.WEEKS}`;
+      return week?.type === 'pause' ? 'Paused week' : week?.type === 'comeback' ? 'Easy week back' : `Week ${week?.n} of ${this.training?.weeks}`;
     },
 
     weekDates(week) {

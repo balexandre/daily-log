@@ -89,6 +89,7 @@ create table public.training (
   user_id uuid primary key default auth.uid() references auth.users on delete cascade,
   enabled boolean not null default false,
   start_day date not null check (extract(isodow from start_day) = 1),           -- the Monday of week 1
+  weeks int not null default 12 check (weeks between 1 and 12),                 -- how long the plan is
   paused_weeks date[] not null default '{}',                                    -- Mondays of weeks off: the plan moves along
   midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- what Wednesday is: weights or an easy ride
   created_at timestamptz not null default now()

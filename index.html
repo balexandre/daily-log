@@ -556,7 +556,7 @@
           <!-- All weeks -->
           <section class="card p-4 flex flex-col gap-3">
             <div class="flex justify-between items-baseline">
-              <h2 class="text-base font-bold">All 12 weeks</h2>
+              <h2 class="text-base font-bold" x-text="`All ${training.weeks} weeks`"></h2>
               <span class="text-xs text-muted">Filled = done</span>
             </div>
             <div class="flex flex-col gap-1">
@@ -694,12 +694,20 @@
             <h2 class="label">Optional parts</h2>
             <div class="card divide-y divide-rule">
               <div class="flex items-center justify-between gap-3 px-4 py-3.5">
-                <span class="flex flex-col"><span class="text-[15px] font-semibold">Training</span><span class="text-xs text-muted">A 12-week plan with rides, weights, HIIT and walks. Only you see it.</span></span>
+                <span class="flex flex-col"><span class="text-[15px] font-semibold">Training</span><span class="text-xs text-muted">Adds a plan of up to 12 weeks to Today, and a Training menu. Only you see it.</span></span>
                 <button type="button" role="switch" aria-label="Training" :aria-checked="trainingOn ? 'true' : 'false'" :disabled="busy" @click="attempt(() => toggleTraining())"
                   class="shrink-0 w-12 h-7 p-0.5 rounded-full flex transition-colors" :class="trainingOn ? 'bg-accent justify-end' : 'bg-edge justify-start'"><span class="w-6 h-6 rounded-full bg-white shadow"></span></button>
               </div>
               <template x-if="trainingOn">
                 <div class="px-4 py-3.5 flex flex-col gap-3">
+                  <div class="flex flex-col gap-2">
+                    <span class="flex flex-col"><span class="text-[15px] font-semibold">How long</span><span class="text-xs text-muted">You can make it longer or shorter later; what you did stays</span></span>
+                    <div class="grid grid-cols-3 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="How long">
+                      <template x-for="n in PLAN_LENGTHS" :key="n">
+                        <button type="button" class="seg" :class="training.weeks === n && 'seg-on'" :aria-pressed="training.weeks === n" @click="attempt(() => setPlanLength(n))" x-text="`${n} weeks`"></button>
+                      </template>
+                    </div>
+                  </div>
                   <label class="flex items-center justify-between gap-3">
                     <span class="flex flex-col"><span class="text-[15px] font-semibold">Week 1 starts</span><span class="text-xs text-muted">Always a Monday; another day picks its week</span></span>
                     <input type="date" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" :value="training.start_day" @change="attempt(() => setTrainingStart($event.target.value))">
