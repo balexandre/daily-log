@@ -239,7 +239,7 @@ function trainingPart() {
       if (!s) return [];
       switch (s.kind) {
         case 'walk': return short ? ['Walk 5 minutes out, 5 minutes back.'] : ['Put your audiobook on.', 'Walk at a pace where you can chat.', 'Short on time? Turn around earlier, it still counts.'];
-        case 'ride': return short ? ['10 minutes, easy all the way.'] : ['3 min very easy to warm up.', `${s.minutes - 6} min easy: you can hold a conversation.`, '3 min very easy to finish.'];
+        case 'ride': return short ? ['2 min easy, 7 min steady, 1 min easy.'] : ['3 min easy to warm up.', `${s.minutes - 6} min steady: full sentences, but you feel warm.`, '3 min very easy to finish.'];
         case 'lift': return short
           ? ['1 round of the first three moves.', 'Stop each set when you could still do 4 more.']
           : ['4 min of marching and arm circles to warm up.', `${s.rounds} ${s.rounds === 1 ? 'round' : 'rounds'} of all ${LIFT_MOVES.length} moves, 1 min rest between moves.`, 'Stop each set when you could still do 4 more.'];

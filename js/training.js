@@ -4,7 +4,7 @@
 // What kind of day it is. `color` is a Tailwind colour from index.html; the icon says it without colour.
 const TRAINING_KINDS = {
   walk: { label: 'Walk', color: 'walk', icon: '<circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2 6 3 3 1 5M11 14l-3 7M13 8l-4 2-1 3M13 8l2 3 3 1"/>' },
-  ride: { label: 'Easy ride', color: 'ride', icon: '<circle cx="6" cy="16.5" r="3.8"/><circle cx="18" cy="16.5" r="3.8"/><path d="M6 16.5L9.5 9h6l2.5 7.5M9.5 9l3 7.5 3-7.5M8 7h3M15.5 9l-.5-3h2.5"/>' },
+  ride: { label: 'Ride', color: 'ride', icon: '<circle cx="6" cy="16.5" r="3.8"/><circle cx="18" cy="16.5" r="3.8"/><path d="M6 16.5L9.5 9h6l2.5 7.5M9.5 9l3 7.5 3-7.5M8 7h3M15.5 9l-.5-3h2.5"/>' },
   lift: { label: 'Weights', color: 'lift', icon: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>' },
   hiit: { label: 'HIIT', color: 'hiit', icon: '<path d="M13 3L5 14h6l-1 7 8-11h-6l1-7z"/>' },
   free: { label: 'Free', color: 'free', icon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>' },
@@ -116,7 +116,7 @@ const Training = {
   sessions(week, { next = 'same', midweek = 'lift' } = {}) {
     const p = this.numbers(week, next);
     const walk = { kind: 'walk', title: '5 km walk', km: 5, minutes: 60, effort: 3 };
-    const ride = (minutes) => ({ kind: 'ride', title: 'Easy ride', minutes, effort: 3 });
+    const ride = (minutes) => ({ kind: 'ride', title: 'Steady ride', minutes, effort: 5 });
     const plans = {
       mon: walk,
       tue: ride(p.ride),
@@ -124,7 +124,7 @@ const Training = {
       thu: walk,
       fri: { kind: 'free', title: 'Free, or a session you moved' },
       sat: { kind: 'hiit', title: 'HIIT', hiit: p.hiit, blocks: p.blocks, pick: p.pick, effort: p.effort, effortTo: p.effortTo },
-      sun: p.extra ? { ...ride(p.extra), title: 'Easy ride (optional)' } : { kind: 'free', title: 'Rest and check-in' },
+      sun: p.extra ? { ...ride(p.extra), title: 'Steady ride (optional)' } : { kind: 'free', title: 'Rest and check-in' },
     };
     return SLOTS.map((slot, i) => {
       const s = { slot, day: Dates.addDays(week.monday, i), core: CORE_SLOTS.includes(slot), ...plans[slot] };
@@ -151,7 +151,7 @@ const Training = {
       const menu = this.hiit(session.hiit);
       return [[6, 3], ...menu.main(session.effort, session.hiit === 2 ? session.blocks : undefined), [5, 2]];
     }
-    if (session.kind === 'ride') return short ? [[10, 3]] : [[3, 2], [session.minutes - 6, 3], [3, 2]];
+    if (session.kind === 'ride') return short ? [[2, 3], [7, session.effort], [1, 3]] : [[3, 3], [session.minutes - 6, session.effort], [3, 2]];
     return null;
   },
 

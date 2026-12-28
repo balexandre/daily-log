@@ -716,7 +716,7 @@
                     <span class="text-[15px] font-semibold">Wednesdays</span>
                     <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Wednesdays">
                       <button type="button" class="seg" :class="training.midweek === 'lift' && 'seg-on'" :aria-pressed="training.midweek === 'lift'" @click="attempt(() => setMidweek('lift'))">Weights</button>
-                      <button type="button" class="seg" :class="training.midweek === 'ride' && 'seg-on'" :aria-pressed="training.midweek === 'ride'" @click="attempt(() => setMidweek('ride'))">Easy ride</button>
+                      <button type="button" class="seg" :class="training.midweek === 'ride' && 'seg-on'" :aria-pressed="training.midweek === 'ride'" @click="attempt(() => setMidweek('ride'))">Ride</button>
                     </div>
                   </div>
                 </div>
