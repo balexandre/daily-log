@@ -36,6 +36,7 @@ function app() {
     DRINK_TAGS,
 
     async init() {
+      this.takeStravaReturn();   // first, so the code doesn't stay in the address
       try {
         Store.init();
       } catch (e) {
@@ -45,9 +46,16 @@ function app() {
       }
       window.addEventListener('hashchange', () => this.route());
       // A phone keeps the app open overnight: move on to the new day when it comes back (or at midnight).
-      document.addEventListener('visibilitychange', () => this.checkNewDay());
+      document.addEventListener('visibilitychange', () => {
+        this.checkNewDay();
+        if (!document.hidden) this.syncStrava();
+      });
       setInterval(() => this.checkNewDay(), 60000);
-      this.$watch('sheet', (sheet) => { if (!sheet) this.checkNewDay(); });
+      this.$watch('sheet', (sheet) => {
+        if (sheet) return;
+        this.checkNewDay();
+        this.syncStrava();
+      });
       Store.onSignedOut(() => {
         if (this.user) this.clearAccount('You were signed out. Sign in again to continue.');
       });
@@ -60,6 +68,7 @@ function app() {
       try {
         this.user = await Store.currentUser();
         if (this.user) await this.afterSignIn();
+        else await this.finishStrava();
       } catch (e) {
         this.showError(e);
       }
@@ -70,6 +79,8 @@ function app() {
       await Store.ensureDefaults();
       await this.loadLists();
       await this.route();
+      if (this.stravaReturn) await this.finishStrava();
+      else this.syncStrava();   // in the background
     },
 
     async loadLists() {
@@ -244,6 +255,7 @@ function app() {
       if (!this.user || this.sheet || document.hidden || now === this.today) return;
       if (this.isToday) this.day = now;
       this.today = now;
+      this.syncStrava();
       this.load(this.view).catch((e) => this.showError(e));
     },
 
@@ -289,6 +301,7 @@ function app() {
     },
 
     async removeEntry(entry) {
+      await this.ignoreStrava(entry);
       await Store.deleteEntry(entry.id);
       this.dayEntries = this.dayEntries.filter((e) => e.id !== entry.id);
       this.trackSession(entry, true);

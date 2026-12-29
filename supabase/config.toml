@@ -1,0 +1,4 @@
+# The function checks who is calling itself (see userOf in supabase/functions/strava/index.js).
+[functions.strava]
+verify_jwt = false
+entrypoint = "./functions/strava/index.js"

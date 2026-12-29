@@ -1,0 +1,11 @@
+{
+  "name": "daily-log",
+  "private": true,
+  "description": "Tests only: the site itself has no build step and no dependencies.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.47.2"
+  }
+}
