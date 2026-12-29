@@ -1,13 +1,13 @@
 // The Alpine.js component behind index.html: what each screen shows and what each button does.
 
 const DRINK_TAGS = ['Caffeine', 'Alcohol', 'Sugar'];
-const VIEWS = ['today', 'month', 'patterns', 'setup'];
+const VIEWS = ['today', 'month', 'training', 'patterns', 'setup'];
 
 const capitalize = (text) => (text ? text[0].toUpperCase() + text.slice(1) : '');
 const byTime = (a, b) => a.at.localeCompare(b.at);
 
 function app() {
-  return {
+  return withTraining({
     ready: false,
     fatal: null,
     busy: false,
@@ -44,6 +44,13 @@ function app() {
         return;
       }
       window.addEventListener('hashchange', () => this.route());
+      // A phone keeps the app open overnight: move on to the new day when it comes back (or at midnight).
+      document.addEventListener('visibilitychange', () => this.checkNewDay());
+      setInterval(() => this.checkNewDay(), 60000);
+      this.$watch('sheet', (sheet) => { if (!sheet) this.checkNewDay(); });
+      Store.onSignedOut(() => {
+        if (this.user) this.clearAccount('You were signed out. Sign in again to continue.');
+      });
       // An email link that failed (expired, already used) comes back as #error=…&error_description=…
       const linkError = new URLSearchParams(location.hash.slice(1)).get('error_description');
       if (linkError) {
@@ -71,6 +78,7 @@ function app() {
         Store.listHabits(),
         Store.listMealTags(),
       ]);
+      await this.loadTraining();
     },
 
     // Runs a button's action: shows any error as a toast and ignores double taps meanwhile.
@@ -103,6 +111,7 @@ function app() {
     },
 
     undoToast() {
+      if (this.busy) return;   // keep the button: attempt() would drop the undo
       const undo = this.toast?.undo;
       this.toast = null;
       if (undo) this.attempt(undo);
@@ -117,7 +126,7 @@ function app() {
 
     async route() {
       const view = location.hash.slice(1);
-      this.view = VIEWS.includes(view) ? view : 'today';
+      this.view = VIEWS.includes(view) && (view !== 'training' || this.trainingOn) ? view : 'today';
       this.sheet = null;
       if (!this.user) return;
       try {
@@ -131,6 +140,7 @@ function app() {
       if (view === 'today') return this.loadDay();
       if (view === 'month') return this.loadMonth();
       if (view === 'patterns') return this.loadPatterns();
+      if (view === 'training') return this.loadTraining();
       return this.loadLists();
     },
 
@@ -154,11 +164,24 @@ function app() {
 
     async signOut() {
       await Store.signOut();
+      this.clearAccount();
+    },
+
+    // Nothing of one account may stay on screen for the next one.
+    clearAccount(message = '') {
       this.user = null;
+      this.sheet = null;
       this.symptoms = [];
       this.habits = [];
       this.mealTags = [];
       this.dayEntries = [];
+      this.dayMarks = {};
+      this.recentMeals = [];
+      this.monthRows = [];
+      this.clearTraining();
+      this.patterns = { loaded: false, loggedDays: 0, findings: [], waiting: [], strips: { rows: [] } };
+      this.day = Dates.key();
+      this.auth = { ...this.auth, mode: 'signin', password: '', message };
       history.replaceState(null, '', location.pathname);
     },
 
@@ -214,13 +237,22 @@ function app() {
       return this.loadDay();
     },
 
+    // When the date has changed since the last look, a screen showing "today" follows it.
+    // An open panel is left alone: it's about the day it was opened on.
+    checkNewDay() {
+      const now = Dates.key();
+      if (!this.user || this.sheet || document.hidden || now === this.today) return;
+      if (this.isToday) this.day = now;
+      this.today = now;
+      this.load(this.view).catch((e) => this.showError(e));
+    },
+
     async loadDay() {
       this.today = Dates.key();
       if (this.day > this.today) this.day = this.today;
-      const [entries, marks] = await Promise.all([
-        Store.entries(this.day, this.day),
-        Store.marks(this.day, this.day),
-      ]);
+      const day = this.day;
+      const [entries, marks] = await Promise.all([Store.entries(day, day), Store.marks(day, day)]);
+      if (day !== this.day) return;   // another day was opened meanwhile
       this.dayEntries = entries;
       this.dayMarks = Object.fromEntries(marks.map((m) => [m.habit_id, true]));
     },
@@ -248,6 +280,7 @@ function app() {
       const saved = id ? await Store.updateEntry(id, fields) : await Store.addEntry(fields);
       const others = this.dayEntries.filter((e) => e.id !== saved.id);
       this.dayEntries = saved.day === this.day ? [...others, saved].sort(byTime) : others;
+      this.trackSession(saved);
       this.sheet = null;
       if (id) this.showToast(saved.day === this.day ? 'Changes saved' : `Moved to ${this.shortDate(saved.day)}`);
       else this.showToast(message, { undo: () => this.removeEntry(saved) });
@@ -258,6 +291,7 @@ function app() {
     async removeEntry(entry) {
       await Store.deleteEntry(entry.id);
       this.dayEntries = this.dayEntries.filter((e) => e.id !== entry.id);
+      this.trackSession(entry, true);
       await this.refreshMonth();
     },
 
@@ -268,7 +302,7 @@ function app() {
 
     // The Delete button in a panel opened from the timeline.
     async deleteEditedEntry() {
-      const entry = this.dayEntries.find((e) => e.id === this.form.id);
+      const entry = [...this.dayEntries, ...this.sessionLog].find((e) => e.id === this.form.id);
       if (!entry || !confirm(`Delete “${this.describe(entry).title}”?`)) return;
       await this.removeEntry(entry);
       this.sheet = null;
@@ -284,10 +318,16 @@ function app() {
     // Opens the panel an entry was logged with, filled in, to change or delete it.
     editEntry(entry) {
       const d = entry.details || {};
+      if (d.slot && this.training) return this.editSession(entry);
       const when = { id: entry.id, date: entry.day, time: Dates.hhmm(entry.at) };
       if (entry.kind === 'symptom') {
         this.openSymptom(entry.symptom_id);
+        // A symptom hidden in Setup isn't in the list any more, but its entries can still be edited.
+        const hidden = this.symptomById(entry.symptom_id) ? null : {
+          id: entry.symptom_id, name: d.name ?? 'Symptom', rating: entry.severity != null ? 'scale' : 'yesno', locations: d.location ? [d.location] : [],
+        };
         Object.assign(this.form, when, {
+          hidden,
           symptomId: entry.symptom_id, severity: entry.severity ?? 5, location: d.location ?? null, note: d.note ?? '', ago: 'custom',
         });
       } else if (entry.kind === 'meal') {
@@ -326,7 +366,7 @@ function app() {
         case 'water': return { title: 'Water · 1 glass', tags: [] };
         case 'drink': return { title: `Drink · ${d.name}`, tags: d.tags ?? [] };
         case 'stress': return { title: `Stress · ${d.level}`, tags: [] };
-        case 'exercise': return { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
+        case 'exercise': return d.slot ? this.describeSession(d) : { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
         case 'meds': return { title: `Meds · ${d.name}`, tags: [] };
         default: return { title: capitalize(entry.kind), tags: [] };
       }
@@ -352,7 +392,12 @@ function app() {
     },
 
     get formSymptom() {
-      return this.symptomById(this.form.symptomId);
+      return this.symptomChoices.find((s) => s.id === this.form.symptomId);
+    },
+
+    // Your symptoms, plus the hidden one an edited entry still has.
+    get symptomChoices() {
+      return this.form.hidden ? [...this.symptoms, this.form.hidden] : this.symptoms;
     },
 
     pickSymptom(id) {
@@ -466,7 +511,7 @@ function app() {
       this.form = {
         sleep_hours: row?.sleep_hours != null ? Number(row.sleep_hours) : 7,
         sleep_quality: row?.sleep_quality ?? null,
-        water_glasses: row?.water_glasses ?? waterLogged,
+        water_glasses: Math.max(row?.water_glasses ?? 0, waterLogged),   // water added after an earlier check-in counts too
         stress: row?.stress ?? null,
         screen_time: row?.screen_time ?? null,
         exercise: row?.exercise ?? null,
@@ -501,7 +546,7 @@ function app() {
           await this.saveEntry({
             kind: 'symptom',
             symptom_id: symptom.id,
-            at: this.isToday ? new Date() : Dates.at(this.day, '20:00'),
+            at: this.day === Dates.key() ? new Date() : Dates.at(this.day, '20:00'),   // also right when it's saved after midnight
             details: { name: symptom.name, note: 'From check-in' },
           });
         }
@@ -528,7 +573,8 @@ function app() {
     },
 
     async loadMonth() {
-      const keys = Dates.month(this.cursor.year, this.cursor.month);
+      const { year, month } = this.cursor;
+      const keys = Dates.month(year, month);
       const from = keys[0];
       const to = keys[keys.length - 1];
       const [entries, days, marks] = await Promise.all([
@@ -536,6 +582,7 @@ function app() {
         Store.days(from, to),
         Store.marks(from, to),
       ]);
+      if (year !== this.cursor.year || month !== this.cursor.month) return;   // another month was opened meanwhile
       const dayRows = Object.fromEntries(days.map((d) => [d.day, d]));
       const marked = new Set(marks.map((m) => `${m.habit_id}|${m.day}`));
       this.today = Dates.key();
@@ -656,11 +703,13 @@ function app() {
 
     // `returnTo` reopens the symptom logger after creating a symptom from it.
     openSymptomEditor(symptom = null, returnTo = null) {
+      const returnForm = returnTo ? this.form : null;   // what was already filled in, or the entry being edited
       this.form = symptom
         ? { id: symptom.id, name: symptom.name, rating: symptom.rating, locations: [...symptom.locations], show_on_today: symptom.show_on_today, ask_in_checkin: symptom.ask_in_checkin }
         : { name: '', rating: 'scale', locations: [], show_on_today: false, ask_in_checkin: false };
       this.form.newLocation = '';
       this.form.returnTo = returnTo;
+      this.form.returnForm = returnForm;
       this.sheet = 'symptomEditor';
     },
 
@@ -671,14 +720,16 @@ function app() {
     },
 
     async saveSymptom() {
-      const { newLocation, returnTo, ...symptom } = this.form;
+      const { newLocation, returnTo, returnForm, ...symptom } = this.form;
       symptom.name = symptom.name.trim();
       if (!symptom.name) throw new Error('Give the symptom a name');
       if (!symptom.id) symptom.position = this.symptoms.length;
       const saved = await Store.saveSymptom(symptom);
       await this.loadLists();
-      if (returnTo === 'symptom') this.openSymptom(saved.id);
-      else this.sheet = null;
+      if (returnTo) {
+        this.form = { ...returnForm, symptomId: saved.id, location: null };
+        this.sheet = returnTo;
+      } else this.sheet = null;
       if (this.view === 'month') await this.loadMonth();
       this.showToast(`${saved.name} saved`);
     },
@@ -733,5 +784,5 @@ function app() {
       await Store.saveMealTag({ id: tag.id, archived: true });
       this.mealTags = this.mealTags.filter((t) => t.id !== tag.id);
     },
-  };
+  });
 }
