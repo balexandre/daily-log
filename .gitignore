@@ -16,3 +16,6 @@ playwright-report/
 # Editor leftovers: they can hold a copy of .env
 *.swp
 *.swo
+
+# Made by the Supabase command line
+supabase/.temp/
