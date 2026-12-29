@@ -64,11 +64,11 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   const byHand = { id: 'mine', user_id: 'user-1', kind: 'exercise', at: '2026-12-28T17:00:00Z', day: '2026-12-28', symptom_id: null, severity: null, details: { type: 'walk', slot: 'mon', session: 'walk', name: '5 km walk', size: 'full', minutes: 60, km: 5, effort: 4, note: 'windy', planned: { minutes: 60, effort: 3 } } };
   await openApp(page, { now: NOW, hash: 'training', seed: seed({ strava_accounts: [ANA], entries: [byHand], activities: [
     activity('1', 'Walk', '2026-12-28', 57), activity('2', 'VirtualRide', '2026-12-29', 22, { watts: 151.6 }), activity('3', 'WeightTraining', '2026-12-30', 18, { meters: 0 }),
-    activity('4', 'Swim', '2026-12-30', 30), activity('5', 'Walk', '2026-12-30', 4)] }) });
+    activity('4', 'Swim', '2026-12-30', 5)] }) });
   await expect(toast(page)).toContainText('3 sessions filled in from Strava');
   await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
   await expect(row(page, 'Tue')).toContainText('22 min · 9 km · 152 W · tap to add your effort');
-  await expect(page.getByText('Also on Strava this week')).toBeVisible();
+  await expect(page.getByText('Extra this week')).toBeVisible();
   const log = await entries(page);
   expect(log).toHaveLength(3);
   expect(log.find((e) => e.id === 'mine').details).toMatchObject({ minutes: 57, km: 9, effort: 4, note: 'windy', strava: { id: '1', heart_rate: 131, climb: 40 } });
@@ -91,13 +91,20 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   expect(await entries(page)).toHaveLength(2);
 });
 
-test('matching: HIIT day, a moved ride, and never two for one session', async ({ page }) => {
+test('any kind of activity counts, the planned kind first', async ({ page }) => {
   await openApp(page, { now: NOW, seed: seed() });
-  const pairs = await page.evaluate((list) => {
+  const sort = (list, today = '2027-01-03') => page.evaluate(([list, today]) => {
     const [week] = Training.weeks('2026-12-28');
-    return Strava.match(list, Training.sessions(week), () => null, '2027-01-03').map((p) => [p.activity.id, p.session.slot]);
-  }, [activity('sat', 'Ride', '2027-01-02', 27), activity('thu', 'Ride', '2026-12-31', 25), activity('thu2', 'Ride', '2026-12-31', 20), activity('run', 'Run', '2026-12-31', 30)]);
-  expect(Object.fromEntries(pairs)).toEqual({ sat: 'sat', thu: 'tue', run: 'thu' });
+    const { fill, ask } = Strava.sort(list, Training.sessions(week), () => null, { today });
+    return { fill: Object.fromEntries(fill.map((p) => [p.activity.id, p.session.slot])), ask };
+  }, [list, today]);
+  // A ride on HIIT day is the HIIT, a run instead of a walk counts, and a ride on a walk day makes up for the missed one.
+  expect((await sort([activity('sat', 'Ride', '2027-01-02', 27), activity('run', 'Run', '2026-12-28', 30), activity('thu', 'Ride', '2026-12-31', 25)])).fill).toEqual({ run: 'mon', thu: 'tue', sat: 'sat' });
+  // Something else on the day itself, and on a free day for one that was missed.
+  expect((await sort([activity('swim', 'Swim', '2026-12-29', 30), activity('yoga', 'Yoga', '2027-01-01', 30)])).fill).toEqual({ swim: 'tue', yoga: 'wed' });
+  // Two on one day: a question. The planned kind is suggested first, also when it was shorter, and the other for a missed one.
+  expect(await sort([activity('walk', 'Walk', '2026-12-29', 60), activity('ride', 'Ride', '2026-12-29', 20)])).toEqual({ fill: {}, ask: [{ day: '2026-12-29', picks: { ride: 'tue', walk: 'mon' } }] });
+  expect(await page.evaluate(() => [Strava.sportName('VirtualRide'), Strava.sportName(undefined)])).toEqual(['Virtual ride', 'Activity']);
 });
 
 test('connecting: from this browser, and by pasting the code', async ({ page }) => {
@@ -159,7 +166,7 @@ const change = (page, fields) => page.evaluate((f) => {
 }, fields);
 // Coming back to the app after more than 15 minutes.
 const comeBack = async (page) => {
-  await page.evaluate(() => { localStorage.removeItem('strava-checked'); document.dispatchEvent(new Event('visibilitychange')); });
+  await page.evaluate(() => { Alpine.$data(document.querySelector('[x-data]')).stravaCheckedAt = 0; document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForTimeout(300);
 };
 const byHand = (day, more = {}) => ({ id: 'mine', user_id: 'user-1', kind: 'exercise', at: `${day}T15:00:00Z`, day, symptom_id: null, severity: null,
@@ -185,7 +192,7 @@ test('a card opened while the check is still running is left alone', async ({ pa
   await page.evaluate(() => {
     const real = Store.stravaCall.bind(Store);
     Store.stravaCall = async (...a) => { await new Promise((r) => setTimeout(r, 500)); return real(...a); };
-    localStorage.removeItem('strava-checked');
+    Alpine.$data(document.querySelector('[x-data]')).stravaCheckedAt = 0;
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await row(page, 'Tue').click();
@@ -218,34 +225,106 @@ test('a moved ride you logged by hand counts once', async ({ page }) => {
   await expect(page.getByText('1 / 4', { exact: true })).toBeVisible();
 });
 
-test('a short commute gives way to the real ride, unless you already rated it', async ({ page }) => {
-  const commute = activity('commute', 'Ride', '2026-12-29', 10, { watts: 90 });
+const pick = (page, name) => sheet(page).locator('label', { hasText: name }).locator('select');
+
+test('two activities on a day: you choose, and it does not ask again', async ({ page }) => {
+  const commute = activity('commute', 'Ride', '2026-12-29', 10, { watts: 90, meters: 3000 });
   const real = activity('real', 'Ride', '2026-12-29', 45, { meters: 21000 });
   await openApp(page, { now: '2026-12-29T19:00:00Z', hash: 'training', seed: seed({ strava_accounts: [ANA], activities: [commute] }) });
   await expect.poll(() => logged(page)).toEqual(['tue commute']);
   await change(page, { activities: [commute, real] });
   await comeBack(page);
-  await comeBack(page);   // and it doesn't flip back
+  await expect(page.getByText('2 activities on Tuesday').locator('visible=true')).toBeVisible();
+  await page.locator('main button:visible', { hasText: 'Choose' }).click();
+  await expect(pick(page, 'Ride real')).toHaveValue('tue');   // the longest is suggested
+  await expect(pick(page, 'Ride commute')).toHaveValue('');
+  await button(sheet(page), 'Save').click();
+  await expect(sheet(page)).toBeHidden();
   expect(await logged(page)).toEqual(['tue real']);
-  const { details } = (await entries(page))[0];
-  expect(details).toMatchObject({ minutes: 45, km: 21, size: 'full' });
-  expect(details.watts).toBeUndefined();
+  expect((await entries(page))[0].details).toMatchObject({ minutes: 45, km: 21, size: 'full' });
+  expect((await entries(page))[0].details.watts).toBeUndefined();
 
-  const keeps = await page.evaluate(([a, e]) => [Strava.replaces(a, e), Strava.replaces(a, { ...e, details: { ...e.details, effort: 4 } }), Strava.replaces(a, { ...e, details: { ...e.details, strava: { minutes: 27 } } })],
-    [real, byHand('2026-12-29', { effort: null, strava: { minutes: 10 } })]);
-  expect(keeps).toEqual([true, false, false]);
+  await page.reload();
+  await expect(page.getByText('Extra this week')).toBeVisible();
+  await expect(page.getByText('2 activities on Tuesday')).toHaveCount(0);
+
+  // Changed your mind: both together.
+  await button(page, 'Count it').click();
+  await expect(pick(page, 'Ride real')).toHaveValue('tue');
+  await pick(page, 'Ride commute').selectOption('tue');
+  await button(sheet(page), 'Save').click();
+  await expect(sheet(page)).toBeHidden();
+  await expect(row(page, 'Tue')).toContainText('55 min · 24 km · 90 W');
+  expect((await entries(page))[0].details.strava).toMatchObject({ id: 'real', also: ['commute'], name: 'Ride real + 1 more' });
+  await comeBack(page);
+  expect(await logged(page)).toEqual(['tue real']);
+  await expect(page.getByText('Extra this week')).toHaveCount(0);
+
+  // Deleting it forgets both.
+  page.on('dialog', (d) => d.accept());
+  await row(page, 'Tue').click();
+  await button(sheet(page), 'Delete').click();
+  await comeBack(page);
+  expect(await logged(page)).toEqual([]);
+});
+
+test('two activities, two sessions, and swapping them keeps what you typed', async ({ page }) => {
+  await openApp(page, { now: NOW, seed: seed({ strava_accounts: [ANA], activities: [activity('ride', 'Ride', '2026-12-30', 30), activity('gym', 'WeightTraining', '2026-12-30', 20, { meters: 0 })] }) });
+  await page.locator('main button:visible', { hasText: 'Choose' }).click();   // from Today
+  await expect(pick(page, 'Ride ride')).toHaveValue('tue');
+  await expect(pick(page, 'WeightTraining gym')).toHaveValue('wed');
+  await button(sheet(page), 'Save').click();
+  await expect(sheet(page)).toBeHidden();
+  expect(await logged(page)).toEqual(['tue ride', 'wed gym']);
+
+  await tab(page, 'Training').click();
+  await row(page, 'Wed').click();
+  await sheet(page).getByRole('button', { name: /^Effort 6/ }).click();
+  await button(sheet(page), 'Save changes').click();
+  await expect(sheet(page)).toBeHidden();
+  await page.waitForTimeout(400);   // Alpine throws when a fade is interrupted
+  await page.evaluate(() => Alpine.$data(document.querySelector('[x-data]')).openStravaDay('2026-12-30'));
+  await pick(page, 'Ride ride').selectOption('wed');
+  await pick(page, 'WeightTraining gym').selectOption('tue');
+  await button(sheet(page), 'Save').click();
+  await expect(sheet(page)).toBeHidden();
+  expect(await logged(page)).toEqual(['tue gym', 'wed ride']);
+  expect((await entries(page)).find((e) => e.details.slot === 'wed').details).toMatchObject({ effort: 6, minutes: 30, km: 9 });
+});
+
+test('after you rated the day, a later walk is extra and nobody asks', async ({ page }) => {
+  await openApp(page, { now: '2026-12-29T19:00:00Z', hash: 'training', seed: seed({ strava_accounts: [ANA], entries: [byHand('2026-12-29', { strava: { id: '1', sport: 'Ride' } })],
+    activities: [activity('1', 'Ride', '2026-12-29', 22), activity('dog', 'Walk', '2026-12-29', 40)] }) });
+  await expect(page.getByText('Extra this week')).toBeVisible();
+  await expect(page.getByText('activities on Tuesday')).toHaveCount(0);
+  expect(await logged(page)).toEqual(['tue 1']);
+});
+
+test('something else instead: from Strava and by hand', async ({ page }) => {
+  await openApp(page, { now: NOW, hash: 'training', seed: seed({ strava_accounts: [ANA], activities: [activity('1', 'Run', '2026-12-29', 30)] }) });
+  await expect(row(page, 'Tue')).toContainText('Run instead · 30 min · 9 km');
+  await row(page, 'Wed').click();
+  await sheet(page).getByLabel('What you did').selectOption('Swim');
+  await button(sheet(page), 'Done, save it').click();
+  await expect(row(page, 'Wed')).toContainText('Swim instead');
+  await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
+  await row(page, 'Wed').click();
+  await expect(sheet(page).getByLabel('What you did')).toHaveValue('Swim');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { location.hash = 'today'; });
+  await expect(page.getByText('Swim instead of Weights', { exact: false })).toBeVisible();
 });
 
 test('an extra ride does not take a session you still have to do', async ({ page }) => {
   const plan = { ...four };
   const rides = [activity('tue', 'Ride', '2026-12-29', 22), activity('extra', 'Ride', '2026-12-30', 15)];
   await openApp(page, { now: NOW, hash: 'training', seed: seed({ plan, strava_accounts: [ANA], activities: rides }) });
-  await expect.poll(() => logged(page)).toEqual(['tue tue']);
+  await expect.poll(() => logged(page)).toEqual(['tue tue', 'wed extra']);
   await page.clock.setFixedTime(new Date('2027-01-01T18:00:00Z'));
   await change(page, { activities: [...rides, activity('fri', 'Ride', '2027-01-01', 25)] });
   await page.reload();
   await comeBack(page);
-  await expect.poll(() => logged(page)).toEqual(['fri fri', 'tue tue']);
+  await expect.poll(() => logged(page)).toEqual(['fri fri', 'tue tue', 'wed extra']);
 });
 
 test('nothing from before the start day counts', async ({ page }) => {

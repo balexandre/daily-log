@@ -81,6 +81,7 @@ const DEFAULT_DAYS = 3;
 
 const TRAINING_RULES = [
   ['Bad day? Do 10 minutes.', 'It counts fully.'],
+  ['Did something else?', 'It counts. Moving matters more than matching the plan.'],
   ['Two missed in a row?', 'The next one is the 10-minute version.'],
   ['Sick, injured or away?', 'Pause the week. You come back with an easy week, then carry on where you stopped.'],
   ['No catching up.', 'And nothing extra beyond the plan.'],

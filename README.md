@@ -19,7 +19,7 @@ Plain HTML with [Alpine.js](https://alpinejs.dev) and [Tailwind CSS](https://tai
 | `js/patterns.js` | The pattern finder |
 | `js/training.js` | The training plan, the HIIT menu, the effort scale and the charts |
 | `js/exercises.js` | The exercises: steps and drawings |
-| `js/strava.js` | Which Strava activity belongs to which session |
+| `js/strava.js` | What each Strava activity counts for |
 | `js/training-ui.js` | What the Training screens show and what each button does |
 | `js/theme.js` | Light / dark / system theme, applied before the page draws |
 | `supabase/schema.sql` | The database tables and their privacy rules |
@@ -119,7 +119,7 @@ Strava only gives activities to an app that knows a secret, and everything in th
 3. Run `supabase/migrations/003-days-and-strava.sql` in the SQL Editor.
 4. Run `npx supabase login` once, then `bash scripts/deploy-strava.sh`. Run the script again after changing the function.
 
-Everyone then connects their own account in Setup → Training. The app asks for `activity:read_all`, which only reads, and includes activities that are visible to "Only You". An activity of at least 9 minutes fills in the session you logged or planned that day, or else one of the same kind that week that's still open. Strava allows 10 people per app without a review.
+Everyone then connects their own account in Setup → Training. The app asks for `activity:read_all`, which only reads, and includes activities that are visible to "Only You". Any kind of activity of at least 9 minutes counts for that day's session, or else for one of that week that's still open. When a day has more than one, the app asks which ones count. Strava allows 10 people per app without a review.
 
 ## Data
 
