@@ -16,6 +16,7 @@ function trainingPart() {
     stravaCode: '',          // pasted by hand, when Strava came back in another browser
     stravaReturn: null,      // the code Strava sent back to this page
     stravaBusy: false,
+    stravaNote: '',          // how the last check went, shown on the card
 
     TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES,
 
@@ -52,6 +53,7 @@ function trainingPart() {
       this.strava = undefined;
       this.stravaLeft = [];
       this.stravaCode = '';
+      this.stravaNote = '';
     },
 
     // Setup ------------------------------------------------------------------
@@ -396,22 +398,35 @@ function trainingPart() {
       this.showToast('Strava is disconnected');
     },
 
+    get stravaStatus() {
+      if (Training.monday(this.training.start_day) > this.today) return `Your plan starts ${this.shortDate(this.training.start_day)}, so there's nothing to fill in yet.`;
+      return this.stravaNote;
+    },
+
     // Fills in sessions from Strava: when the app opens (at most every 15 minutes), or with the button.
     async syncStrava({ force = false } = {}) {
       if (!this.trainingOn || !this.strava || this.stravaBusy) return;
+      const start = Training.monday(this.training.start_day);
+      // Nothing to fill in yet, and Strava refuses to list activities since a day that's still to come.
+      if (start > Dates.key()) {
+        if (force) this.showToast(`Strava is connected. Sessions fill in once your plan starts, ${this.shortDate(this.training.start_day)}`);
+        return;
+      }
       if (!force && Date.now() - Number(localStorage.getItem('strava-checked')) < 15 * 60000) return;
       this.stravaBusy = true;
       try {
-        const start = Training.monday(this.training.start_day);
         const month = Training.monday(Dates.addDays(Dates.key(), -28));
         const since = start > month ? start : month;
         const { activities } = await Store.stravaCall('activities', { since });
         localStorage.setItem('strava-checked', Date.now());
         const count = await this.fillFromStrava(activities.filter((a) => a.day >= since));
+        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        this.stravaNote = `Checked at ${time}: ${count ? `${count} filled in` : 'nothing new'}.`;
         if (count) this.showToast(count === 1 ? '1 session filled in from Strava' : `${count} sessions filled in from Strava`);
         else if (force) this.showToast('Nothing new on Strava');
       } catch (e) {
         if (e.code === 'not_connected') this.strava = null;
+        this.stravaNote = `Still connected, but the last check failed: ${e.message}`;
         this.showError(e);
       } finally {
         this.stravaBusy = false;

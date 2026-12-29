@@ -87,6 +87,7 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   await tab(page, 'Setup').click();
   await button(page, 'Check Strava now').click();
   await expect(toast(page)).toContainText('Nothing new on Strava');
+  await expect(page.getByText(/Checked at .*: nothing new/)).toBeVisible();
   expect(await entries(page)).toHaveLength(2);
 });
 
@@ -118,6 +119,14 @@ test('connecting: from this browser, and by pasting the code', async ({ page }) 
   await page.getByLabel('Code from Strava').fill(' 9876543210abcdef ');
   await button(page, 'Connect').click();
   await expect(page.getByText('Connected as Ana', { exact: false })).toBeVisible();
+});
+
+test('a plan that starts later: Strava is not asked yet', async ({ page }) => {
+  await openApp(page, { now: NOW, hash: 'setup', seed: seed({ plan: { start_day: '2027-01-04' }, strava_accounts: [ANA], stravaError: { status: 502, body: { message: 'Strava did not answer as expected. Try again later.' } } }) });
+  await expect(page.getByText('so there\'s nothing to fill in yet')).toBeVisible();
+  await button(page, 'Check Strava now').click();
+  await expect(toast(page)).toContainText('Sessions fill in once your plan starts');
+  expect((await db(page)).calls ?? []).toEqual([]);
 });
 
 test('a code this browser did not ask for is shown, never used', async ({ page }) => {
