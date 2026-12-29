@@ -57,7 +57,7 @@ const STRETCHES = {   // about 1 minute each
 
 const LIFT_MOVES = ['squat', 'row', 'bridge', 'press', 'stepup', 'deadbug'];
 
-// ride: Tuesday minutes · rounds: Wednesday weights · hiit: menu id · effort (to): HIIT target · extra: optional Sunday ride
+// ride: minutes · rounds: weights · hiit: menu id · effort (to): HIIT target · extra: optional Sunday ride
 const TRAINING_PLAN = [
   { ride: 20, rounds: 1, hiit: 1, effort: 7, extra: 0 },
   { ride: 25, rounds: 2, hiit: 6, effort: 7, extra: 0 },
@@ -75,7 +75,9 @@ const TRAINING_PLAN = [
 const COMEBACK = { ride: 20, rounds: 1, hiit: 1, effort: 6, extra: 0, label: 'Easy week back' };
 
 const SLOTS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-const CORE_SLOTS = ['tue', 'wed', 'sat'];   // the three that count
+// Which days have a session that counts, by how many days a week you want.
+const SESSION_DAYS = { 2: ['tue', 'sat'], 3: ['tue', 'wed', 'sat'], 4: ['tue', 'wed', 'fri', 'sat'], 5: ['tue', 'wed', 'fri', 'sat', 'sun'] };
+const DEFAULT_DAYS = 3;
 
 const TRAINING_RULES = [
   ['Bad day? Do 10 minutes.', 'It counts fully.'],
@@ -129,22 +131,34 @@ const Training = {
     return { ...base };
   },
 
+  // How many days a week you chose, for the week starting on `monday`. A change counts from its own week on.
+  daysFor(history, monday) {
+    const list = [...(history ?? [])].sort((a, b) => a.from.localeCompare(b.from));
+    const days = (list.findLast((h) => h.from <= monday) ?? list[0])?.days;
+    return SESSION_DAYS[days] ? days : DEFAULT_DAYS;
+  },
+
   // The seven days of a week: what to do, for how long, how hard.
-  sessions(week, { next = 'same', midweek = 'lift' } = {}) {
+  sessions(week, { next = 'same', midweek = 'lift', days = DEFAULT_DAYS } = {}) {
     const p = this.numbers(week, next);
     const walk = { kind: 'walk', title: '5 km walk', km: 5, minutes: 60, effort: 3 };
     const ride = (minutes) => ({ kind: 'ride', title: 'Steady ride', minutes, effort: 5 });
+    const strength = midweek === 'ride' ? ride(p.ride) : { kind: 'lift', title: 'Weights', rounds: p.rounds, minutes: 5 + p.rounds * 10, effort: 5 };
+    const free = { kind: 'free', title: 'Free, or a session you moved' };
     const plans = {
       mon: walk,
-      tue: ride(p.ride),
-      wed: midweek === 'ride' ? ride(p.ride) : { kind: 'lift', title: 'Weights', rounds: p.rounds, minutes: 5 + p.rounds * 10, effort: 5 },
+      // With two days a week, rides and weights take turns.
+      tue: days === 2 && week.n % 2 === 0 ? strength : ride(p.ride),
+      wed: strength,
       thu: walk,
-      fri: { kind: 'free', title: 'Free, or a session you moved' },
+      fri: days === 5 ? strength : ride(p.ride),
       sat: { kind: 'hiit', title: 'HIIT', hiit: p.hiit, blocks: p.blocks, pick: p.pick, effort: p.effort, effortTo: p.effortTo },
-      sun: p.extra ? { ...ride(p.extra), title: 'Steady ride (optional)' } : { kind: 'free', title: 'Rest and check-in' },
+      sun: days === 5 ? ride(p.extra || p.ride) : p.extra ? { ...ride(p.extra), title: 'Steady ride (optional)' } : { kind: 'free', title: 'Rest and check-in' },
     };
     return SLOTS.map((slot, i) => {
-      const s = { slot, day: Dates.addDays(week.monday, i), core: CORE_SLOTS.includes(slot), ...plans[slot] };
+      const core = SESSION_DAYS[days].includes(slot);
+      const plan = !core && ['tue', 'wed', 'fri', 'sat'].includes(slot) ? free : plans[slot];
+      const s = { slot, day: Dates.addDays(week.monday, i), core, ...plan };
       if (s.kind === 'hiit') {
         s.title = `HIIT · ${this.hiit(s.hiit).name}`;
         s.minutes = this.total(this.segments(s));

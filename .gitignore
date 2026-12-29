@@ -12,3 +12,7 @@ _site/
 node_modules/
 test-results/
 playwright-report/
+
+# Editor leftovers: they can hold a copy of .env
+*.swp
+*.swo

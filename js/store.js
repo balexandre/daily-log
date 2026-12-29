@@ -253,6 +253,26 @@ const Store = {
     return this.run(this.table('training_checkins').upsert(this.mine(checkin), { onConflict: 'user_id,week' }).select().single());
   },
 
+  // Your Strava connection, never its tokens: null when not connected, undefined when the
+  // database doesn't have it yet (migration 003).
+  async stravaAccount() {
+    try {
+      return (await this.run(this.table('strava_accounts').select('user_id, athlete_name, connected_at').limit(1)))[0] ?? null;
+    } catch (e) {
+      if (e?.code === 'PGRST205') return undefined;
+      throw e;
+    }
+  },
+
+  // The function on Supabase that talks to Strava (supabase/functions/strava).
+  async stravaCall(action, input = {}) {
+    const { data, error } = await this.client.functions.invoke('strava', { body: { action, ...input } });
+    if (!error) return data;
+    const answer = await error.context?.json?.().catch(() => null);
+    const missing = error.context?.status === 404 ? 'The Strava function isn’t on Supabase yet. Run scripts/deploy-strava.sh.' : 'Strava can’t be reached right now';
+    throw Object.assign(new Error(answer?.code !== 'NOT_FOUND' && answer?.message ? answer.message : missing), { code: answer?.code });
+  },
+
   // The last few different meals, newest first, so they can be logged again in one tap.
   async recentMeals() {
     const meals = await this.run(this.table('entries').select('details').eq('kind', 'meal').order('at', { ascending: false }).limit(100));

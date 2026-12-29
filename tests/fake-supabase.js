@@ -33,10 +33,21 @@
       defaults: { symptom_id: null, severity: null, details: {} },
     },
     days: {
-      columns: ['user_id', 'day', 'note', 'sleep_hours', 'sleep_quality', 'water_glasses', 'stress', 'screen_time', 'exercise', 'updated_at'],
-      defaults: { note: null, sleep_hours: null, sleep_quality: null, water_glasses: null, stress: null, screen_time: null, exercise: null },
+      columns: ['user_id', 'day', 'note', 'sleep_hours', 'sleep_quality', 'water_glasses', 'stress', 'screen_time', 'exercise', 'weight_kg', 'updated_at'],
+      defaults: { note: null, sleep_hours: null, sleep_quality: null, water_glasses: null, stress: null, screen_time: null, exercise: null, weight_kg: null },
       unique: [['user_id', 'day']],
     },
+    training: {
+      columns: ['user_id', 'enabled', 'start_day', 'weeks', 'paused_weeks', 'midweek', 'created_at', 'days_history', 'strava_ignored'],
+      defaults: { enabled: false, weeks: 12, paused_weeks: [], midweek: 'lift', days_history: [], strava_ignored: [] },
+      unique: [['user_id']],
+    },
+    training_checkins: {
+      columns: ['user_id', 'week', 'energy', 'pain', 'blocker', 'next'],
+      defaults: { energy: null, pain: null, blocker: null, next: 'same' },
+      unique: [['user_id', 'week']],
+    },
+    strava_accounts: { columns: ['user_id', 'athlete_name', 'scope', 'connected_at'], defaults: {}, unique: [['user_id']] },
     habit_marks: {
       columns: ['user_id', 'habit_id', 'day'],
       defaults: {},
@@ -68,6 +79,8 @@
       screen_time: oneOf('under4', '4to8', 'over8'),
       exercise: oneOf('none', 'walk', 'workout'),
     },
+    training: { start_day: (v) => DAY.test(v), weeks: (v) => v === undefined || (v >= 1 && v <= 12), midweek: oneOf('lift', 'ride'), days_history: (v) => Array.isArray(v), strava_ignored: (v) => Array.isArray(v) },
+    training_checkins: { week: (v) => DAY.test(v), next: oneOf('easier', 'same', 'harder') },
     habit_marks: { day: (v) => DAY.test(v), habit_id: (v) => typeof v === 'string' },
   };
 
@@ -147,6 +160,8 @@
     run() {
       try {
         const db = load();
+        // Tables of a migration that hasn't been run, listed by the test.
+        if (db.missing?.includes(this.table)) throw new DbError('PGRST205', `Could not find the table 'public.${this.table}' in the schema cache`);
         const run = { select: this.runSelect, insert: this.runInsert, update: this.runUpdate, upsert: this.runUpsert, delete: this.runDelete }[this.action];
         let rows = run.call(this, db);
         save(db);
@@ -201,6 +216,8 @@
         const filled = this.fill(db, row);
         check(this.table, filled, db);
         this.unique(db, filled);
+        const strava = (e) => e.details?.strava?.id;
+        if (this.table === 'entries' && strava(filled) && db.entries.some((e) => strava(e) === strava(filled))) throw new DbError('23505', 'Duplicate activity');
         db[this.table].push(filled);
         return filled;
       });
@@ -244,6 +261,7 @@
   }
 
   const auth = {
+    onAuthStateChange() {},
     async getSession() {
       return { data: { session: load().session }, error: null };
     },
@@ -264,7 +282,23 @@
     },
   };
 
+  // Stands in for the "strava" Edge Function (it has its own tests in strava-function.spec.js).
+  const functions = {
+    async invoke(name, { body }) {
+      const db = load();
+      (db.calls ??= []).push(body);
+      let data = {};
+      if (body.action === 'start') data = { client_id: '123', scope: 'activity:read_all' };
+      if (body.action === 'connect') db.strava_accounts = [{ user_id: 'user-1', athlete_name: 'Ana', scope: 'activity:read_all', connected_at: '2026-01-01' }];
+      if (body.action === 'disconnect') db.strava_accounts = [];
+      if (body.action === 'activities') data = { activities: db.activities ?? [] };
+      save(db);
+      if (db.stravaError) return { data: null, error: { context: { status: db.stravaError.status, json: async () => db.stravaError.body } } };
+      return { data, error: null };
+    },
+  };
+
   window.supabase = {
-    createClient: () => ({ auth, from: (table) => new Query(table) }),
+    createClient: () => ({ auth, functions, from: (table) => new Query(table) }),
   };
 })();

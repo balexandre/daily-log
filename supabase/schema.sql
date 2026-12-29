@@ -56,6 +56,9 @@ create table public.entries (
 
 create index entries_user_day on public.entries (user_id, day);
 
+-- One activity is one entry, also when two devices look at Strava at the same time.
+create unique index entries_strava on public.entries (user_id, (details -> 'strava' ->> 'id')) where details -> 'strava' ->> 'id' is not null;
+
 -- One row per day: the evening check-in and the "memorable moment" note.
 create table public.days (
   user_id uuid not null default auth.uid() references auth.users on delete cascade,
@@ -91,8 +94,10 @@ create table public.training (
   start_day date not null,                                                      -- the first day; weeks still run Monday to Sunday
   weeks int not null default 12 check (weeks between 1 and 12),                 -- how long the plan is
   paused_weeks date[] not null default '{}',                                    -- Mondays of weeks off: the plan moves along
-  midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- what Wednesday is: weights or an easy ride
-  created_at timestamptz not null default now()
+  midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- weights, or a ride instead
+  created_at timestamptz not null default now(),
+  days_history jsonb not null default '[]' check (jsonb_typeof(days_history) = 'array'),  -- [{ "from": Monday, "days": 2-5 }]: a change leaves past weeks alone
+  strava_ignored text[] not null default '{}'                                   -- activities you deleted here, so they don't come back
 );
 
 -- The Sunday check-in, one per week.
@@ -105,6 +110,27 @@ create table public.training_checkins (
   next text not null default 'same' check (next in ('easier', 'same', 'harder')),
   primary key (user_id, week)
 );
+
+-- Your Strava connection. The tokens are only for the "strava" Edge Function: signed-in people can
+-- see that they are connected (the columns granted below), never the tokens, not even their own.
+create table public.strava_accounts (
+  user_id uuid primary key references auth.users on delete cascade,
+  athlete_name text,
+  scope text not null,
+  access_token text not null,
+  refresh_token text not null,
+  expires_at timestamptz not null,
+  connected_at timestamptz not null default now()
+);
+
+alter table public.strava_accounts enable row level security;
+
+create policy "Own Strava connection" on public.strava_accounts for select to authenticated
+  using (user_id = (select auth.uid()));
+
+revoke all on public.strava_accounts from anon, authenticated;
+grant select (user_id, athlete_name, scope, connected_at) on public.strava_accounts to authenticated;
+grant select, insert, update, delete on public.strava_accounts to service_role;
 
 -- Privacy: you only see your own rows -----------------------------------------
 
