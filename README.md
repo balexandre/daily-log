@@ -119,7 +119,7 @@ Strava only gives activities to an app that knows a secret, and everything in th
 3. Run `supabase/migrations/003-days-and-strava.sql` in the SQL Editor.
 4. Run `npx supabase login` once, then `bash scripts/deploy-strava.sh`. Run the script again after changing the function.
 
-Everyone then connects their own account in Setup → Training. The app asks for `activity:read_all`, which only reads, and includes activities that are visible to "Only You". A connected activity of at least 9 minutes fills in the session planned that day, or else an open one of the same kind that week. Strava allows 10 people per app without a review.
+Everyone then connects their own account in Setup → Training. The app asks for `activity:read_all`, which only reads, and includes activities that are visible to "Only You". An activity of at least 9 minutes fills in the session you logged or planned that day, or else one of the same kind that week that's still open. Strava allows 10 people per app without a review.
 
 ## Data
 

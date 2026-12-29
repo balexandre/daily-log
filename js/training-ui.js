@@ -29,18 +29,23 @@ function trainingPart() {
       if (!this.trainingOn) return;
       this.today = Dates.key();
       const from = Training.monday(this.training.start_day);
-      const [entries, days, checkins, strava] = await Promise.all([
-        Store.entries(from, this.today, 'exercise'),
+      const [, days, checkins, strava] = await Promise.all([
+        this.loadSessions(),
         Store.days(from, this.today),
         Store.trainingCheckins(),
         Store.stravaAccount(),
       ]);
       this.strava = strava;
-      this.sessionLog = entries.filter((e) => e.details?.slot);
       this.weighings = days.filter((d) => d.weight_kg != null);
       this.trainingCheckins = checkins;
       this.weightInput = this.weighings.find((d) => d.day === this.today)?.weight_kg ?? '';
       if (!this.trainingWeeks.some((w) => w.monday === this.shownWeek)) this.shownWeek = this.closestWeek(this.today).monday;
+    },
+
+    // What's logged right now, also from another device.
+    async loadSessions() {
+      const entries = await Store.entries(Training.monday(this.training.start_day), Dates.key(), 'exercise');
+      this.sessionLog = entries.filter((e) => e.details?.slot);
     },
 
     clearTraining() {
@@ -92,7 +97,7 @@ function trainingPart() {
       const first = Training.monday(start_day);
       const monday = Training.monday(this.today > start_day ? this.today : start_day);
       const history = days_history.filter((h) => h.from < monday);
-      if (!history.length && monday > first) history.push({ from: first, days: DEFAULT_DAYS });
+      if (!history.length && monday > first) history.push({ from: first, days: Training.daysFor(days_history, first) });
       await Store.saveTraining({ start_day, days_history: [...history, { from: monday, days }] });
       await this.loadTraining();
       this.showToast(`${days} days a week, from this week on`);
@@ -314,6 +319,18 @@ function trainingPart() {
         details.rounds = session.rounds;
         details.kg = Object.fromEntries(Object.entries(kg).map(([move, v]) => [move, number(v)]).filter(([, v]) => v));
       }
+      if (!id) {
+        // Another device, or Strava, may have logged it since this card was opened: then complete that one.
+        await this.loadSessions();
+        const existing = this.logged(session);
+        if (existing) {
+          const { strava, minutes: measured, km: distance, watts: power } = existing.details;
+          details.note ??= existing.details.note;
+          details.effort ??= existing.details.effort;
+          if (strava) Object.assign(details, { strava, minutes: measured, km: distance, watts: power });
+          return this.saveEntry({ kind: 'exercise', at: strava ? new Date(existing.at) : at, details }, { id: existing.id });
+        }
+      }
       await this.saveEntry({ kind: 'exercise', at, details }, { id, message: `${details.name} done` });
     },
 
@@ -347,12 +364,13 @@ function trainingPart() {
 
     // Strava -------------------------------------------------------------------
 
-    // Leaves for Strava's own page, where you approve the connection.
+    // Leaves for Strava's own page, where you approve the connection. 'force' always shows its boxes,
+    // so someone who left one unticked can still tick it.
     async connectStrava() {
       const { client_id, scope } = await Store.stravaCall('start');
       const state = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
       localStorage.setItem('strava-state', state);
-      const query = new URLSearchParams({ client_id, scope, state, response_type: 'code', approval_prompt: 'auto', redirect_uri: location.origin + location.pathname });
+      const query = new URLSearchParams({ client_id, scope, state, response_type: 'code', approval_prompt: 'force', redirect_uri: location.origin + location.pathname });
       location.href = `https://www.strava.com/oauth/authorize?${query}`;
     },
 
@@ -405,7 +423,7 @@ function trainingPart() {
 
     // Fills in sessions from Strava: when the app opens (at most every 15 minutes), or with the button.
     async syncStrava({ force = false } = {}) {
-      if (!this.trainingOn || !this.strava || this.stravaBusy) return;
+      if (!this.trainingOn || !this.strava || this.stravaBusy || this.sheet) return;   // an open card is left alone; closing it checks
       const start = Training.monday(this.training.start_day);
       // Nothing to fill in yet, and Strava refuses to list activities since a day that's still to come.
       if (start > Dates.key()) {
@@ -417,9 +435,10 @@ function trainingPart() {
       try {
         const month = Training.monday(Dates.addDays(Dates.key(), -28));
         const since = start > month ? start : month;
+        localStorage.setItem('strava-checked', Date.now());   // also when it fails: Strava may ask us to wait
         const { activities } = await Store.stravaCall('activities', { since });
-        localStorage.setItem('strava-checked', Date.now());
-        const count = await this.fillFromStrava(activities.filter((a) => a.day >= since));
+        if (this.sheet) return localStorage.removeItem('strava-checked');   // a card was opened meanwhile
+        const count = await this.fillFromStrava(activities.filter((a) => a.day >= since && a.day >= this.training.start_day));
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         this.stravaNote = `Checked at ${time}: ${count ? `${count} filled in` : 'nothing new'}.`;
         if (count) this.showToast(count === 1 ? '1 session filled in from Strava' : `${count} sessions filled in from Strava`);
@@ -427,27 +446,34 @@ function trainingPart() {
       } catch (e) {
         if (e.code === 'not_connected') this.strava = null;
         this.stravaNote = `Still connected, but the last check failed: ${e.message}`;
-        this.showError(e);
+        if (force || !this.strava) this.showError(e);   // in the background, the note in Setup is enough
       } finally {
         this.stravaBusy = false;
       }
     },
 
     async fillFromStrava(activities) {
+      await this.loadSessions();
       const known = new Set([...this.sessionLog.map((e) => e.details.strava?.id), ...(this.training.strava_ignored ?? [])]);
       const news = activities.filter((a) => !known.has(a.id));
       const sessions = this.trainingWeeks.filter((w) => w.monday <= Dates.key()).flatMap((w) => this.sessionsOf(w));
-      const pairs = Strava.match(news, sessions, (s) => this.logged(s));
+      const pairs = Strava.match(news, sessions, (s) => this.logged(s), Dates.key());
       for (const { activity, session } of pairs) {
         const entry = this.logged(session);
-        const numbers = Strava.numbers(activity, session.kind);
+        const numbers = Strava.numbers(activity, entry?.details.session ?? session.kind);
+        const size = numbers.minutes <= 12 ? 'short' : 'full';
+        if (entry?.details.strava) {   // a longer activity takes over: nothing of the first one stays
+          const { km, watts, ...rest } = entry.details;
+          await Store.updateEntry(entry.id, { at: activity.at, day: activity.day, details: { ...rest, size, ...numbers } });
+          continue;
+        }
         if (entry) {
           await Store.updateEntry(entry.id, { details: { ...entry.details, ...numbers } });   // your effort and notes stay
           continue;
         }
         const details = {
           type: session.kind === 'walk' ? 'walk' : 'workout', slot: session.slot, session: session.kind, name: session.title,
-          size: numbers.minutes <= 12 ? 'short' : 'full', effort: null, note: null,
+          size, effort: null, note: null,
           planned: { minutes: session.minutes, effort: session.effort, effortTo: session.effortTo ?? null }, ...numbers,
         };
         if (session.kind === 'hiit') Object.assign(details, { hiit: session.hiit, blocks: session.blocks ?? null });
@@ -461,7 +487,7 @@ function trainingPart() {
       const used = new Set(pairs.map((p) => p.activity.id));
       this.stravaLeft = news.filter((a) => !used.has(a.id));
       if (pairs.length) {
-        await this.loadTraining();
+        await this.loadSessions();
         if (this.view === 'today') await this.loadDay();
       }
       return pairs.length;

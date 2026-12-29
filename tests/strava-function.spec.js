@@ -19,10 +19,11 @@ function setup({ rows = [], strava = {}, env = {} } = {}) {
     if (url.pathname === '/auth/v1/user') return call.headers.Authorization === 'Bearer ana' ? json({ id: 'user-ana' }) : json({}, 401);
     if (url.pathname === '/rest/v1/strava_accounts') {
       const id = url.searchParams.get('user_id')?.replace('eq.', '');
-      const mine = world.rows.filter((r) => r.user_id === id);
+      const token = url.searchParams.get('refresh_token')?.replace('eq.', '');
+      const mine = world.rows.filter((r) => r.user_id === id && (!token || r.refresh_token === token));
       if (call.method === 'GET') return json(mine);
       if (call.method === 'PATCH') mine.forEach((r) => Object.assign(r, JSON.parse(call.body)));
-      if (call.method === 'DELETE') world.rows = world.rows.filter((r) => r.user_id !== id);
+      if (call.method === 'DELETE') world.rows = world.rows.filter((r) => !mine.includes(r));
       if (call.method === 'POST') world.rows.push(JSON.parse(call.body));
       return new Response(null, { status: 204 });
     }
@@ -99,4 +100,33 @@ test('access taken away on Strava, a busy Strava, and disconnecting', async () =
   world = setup({ rows: [account(), other], strava: { '/oauth/revoke': (call) => (call.headers.Authorization === `Basic ${btoa('123:the-secret')}` && call.body.get('token') === 'refresh-1' ? new Response() : json({}, 401)) } });
   expect((await world.ask({ action: 'disconnect' })).status).toBe(200);
   expect(world.rows).toEqual([other]);
+});
+
+test('two devices refreshing at the very same moment stay connected', async () => {
+  let used = false;
+  const world = setup({ rows: [account({ expires_at: soon(-1) })], strava: {
+    [TOKEN]: async () => {
+      if (used) return json({}, 400);
+      used = true;
+      await new Promise((done) => setTimeout(done, 80));   // the first one is still busy when the second is refused
+      return json(fresh);
+    },
+    [LIST]: (call) => (call.headers.Authorization === 'Bearer access-2' ? json([]) : json({}, 401)) } });
+  const ask = () => world.ask({ action: 'activities', since: '2026-12-28' });
+  expect((await Promise.all([ask(), ask()])).map((a) => a.status)).toEqual([200, 200]);
+  expect(world.rows[0]).toMatchObject({ refresh_token: 'refresh-2' });
+});
+
+test('a refresh token Strava keeps refusing ends the connection', async () => {
+  const world = setup({ rows: [account({ expires_at: soon(-1) }), other], strava: { [TOKEN]: () => json({}, 400) } });
+  expect((await world.ask({ action: 'activities', since: '2026-12-28' })).body.code).toBe('not_connected');
+  expect(world.rows).toEqual([other]);
+});
+
+test('disconnecting works when Strava already forgot us, but not when Strava is down', async () => {
+  for (const [status, left] of [[400, 0], [401, 0], [503, 1]]) {
+    const world = setup({ rows: [account()], strava: { '/oauth/revoke': () => json({}, status) } });
+    expect((await world.ask({ action: 'disconnect' })).status).toBe(left ? 502 : 200);
+    expect(world.rows).toHaveLength(left);
+  }
 });

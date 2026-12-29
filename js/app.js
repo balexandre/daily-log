@@ -51,7 +51,11 @@ function app() {
         if (!document.hidden) this.syncStrava();
       });
       setInterval(() => this.checkNewDay(), 60000);
-      this.$watch('sheet', (sheet) => { if (!sheet) this.checkNewDay(); });
+      this.$watch('sheet', (sheet) => {
+        if (sheet) return;
+        this.checkNewDay();
+        this.syncStrava();
+      });
       Store.onSignedOut(() => {
         if (this.user) this.clearAccount('You were signed out. Sign in again to continue.');
       });

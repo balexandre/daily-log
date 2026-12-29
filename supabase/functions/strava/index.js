@@ -100,10 +100,18 @@ async function accessToken(userId) {
     return tokens.access_token;
   }
   if (response.status !== 400 && response.status !== 401) refuse(response.status);
-  // Another device may have refreshed at the same moment, which makes our refresh token the old one.
-  const now = await readAccount(userId);
-  if (now && now.refresh_token !== account.refresh_token) return now.access_token;
-  await database(rowOf(userId), { method: 'DELETE' });
+  // Another device may be refreshing at the same moment, which makes our refresh token the old one:
+  // give it time to save the new tokens before deciding that the connection is gone.
+  for (const wait of [0, 300, 700, 1500]) {
+    await new Promise((done) => setTimeout(done, wait));
+    const now = await readAccount(userId);
+    if (!now) throw disconnected();
+    if (now.refresh_token !== account.refresh_token) return now.access_token;
+  }
+  // Only the tokens Strava refused, never newer ones.
+  await database(`${rowOf(userId)}&refresh_token=eq.${encodeURIComponent(account.refresh_token)}`, { method: 'DELETE' });
+  const saved = await readAccount(userId);
+  if (saved) return saved.access_token;
   throw disconnected();
 }
 
@@ -168,7 +176,8 @@ const actions = {
       headers: { Authorization: `Basic ${btoa(`${env('STRAVA_CLIENT_ID')}:${env('STRAVA_CLIENT_SECRET')}`)}` },
       body: new URLSearchParams({ token: account.refresh_token }),
     });
-    if (!response.ok) refuse(response.status);
+    // 400 or 401: Strava already forgot this connection, so only our side is left.
+    if (!response.ok && response.status !== 400 && response.status !== 401) refuse(response.status);
     await database(rowOf(userId), { method: 'DELETE' });
     return {};
   },
