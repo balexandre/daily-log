@@ -97,7 +97,9 @@ create table public.training (
   midweek text not null default 'lift' check (midweek in ('lift', 'ride')),     -- weights, or a ride instead
   created_at timestamptz not null default now(),
   days_history jsonb not null default '[]' check (jsonb_typeof(days_history) = 'array'),  -- [{ "from": Monday, "days": 2-5 }]: a change leaves past weeks alone
-  strava_ignored text[] not null default '{}'                                   -- activities you deleted here, so they don't come back
+  strava_ignored text[] not null default '{}',                                  -- activities you deleted here, so they don't come back
+  swaps jsonb not null default '{}' check (jsonb_typeof(swaps) = 'object'),     -- { "2027-01-02": "row" }: what you picked instead for a day
+  rower boolean not null default false                                          -- a rowing machine at home: some rides become rowing
 );
 
 -- The Sunday check-in, one per week.

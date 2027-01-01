@@ -5,8 +5,11 @@
 const STRAVA_SPORTS = {
   Ride: ['ride', 'hiit'], VirtualRide: ['ride', 'hiit'], GravelRide: ['ride', 'hiit'], MountainBikeRide: ['ride', 'hiit'], EBikeRide: ['ride'],
   Walk: ['walk'], Hike: ['walk'],
+  Run: ['run'], TrailRun: ['run'], VirtualRun: ['run'],
+  Rowing: ['row'], VirtualRow: ['row'],
+  Swim: ['swim'],
   WeightTraining: ['lift'],
-  HighIntensityIntervalTraining: ['hiit'], Workout: ['hiit', 'lift'], Crossfit: ['hiit', 'lift'], StairStepper: ['hiit'], Elliptical: ['hiit'], Rowing: ['hiit'],
+  HighIntensityIntervalTraining: ['hiit'], Workout: ['hiit', 'lift'], Crossfit: ['hiit', 'lift'], StairStepper: ['hiit'], Elliptical: ['hiit'],
 };
 
 const Strava = {
@@ -19,6 +22,11 @@ const Strava = {
 
   fits(sport, kind) {
     return !!STRAVA_SPORTS[sport]?.includes(kind);
+  },
+
+  // What kind of activity a sport is, whatever was planned.
+  kind(sport) {
+    return STRAVA_SPORTS[sport]?.[0] ?? 'other';
   },
 
   // 'VirtualRide' → 'Virtual ride'
@@ -71,7 +79,7 @@ const Strava = {
 
   // The extra you already added by hand that this activity is: same day, same kind, about as long.
   sameExtra(activity, extras) {
-    const kind = { walk: 'Walk', ride: 'Ride', lift: 'Weights', hiit: 'HIIT' }[STRAVA_SPORTS[activity.sport]?.[0]] ?? this.sportName(activity.sport);
+    const kind = TRAINING_KINDS[this.kind(activity.sport)].label;
     const minutes = this.minutes(activity);
     return extras.find(({ day, details: d }) => day === activity.day && !d.strava && (d.name === kind || d.name === 'Something else')
       && Math.abs(d.minutes - minutes) <= Math.max(5, minutes * 0.2));
@@ -95,7 +103,7 @@ const Strava = {
     // A later session only once its day is over: an extra ride doesn't take the place of one you still have to do.
     const due = (a, s) => s.day <= a.day || s.day < today;
 
-    step((a, s, entry) => entry?.day === a.day && (entry.details.instead || this.fits(a.sport, entry.details.session)));   // logged by hand that day
+    step((a, s, entry) => entry?.day === a.day && (entry.details.instead || entry.details.session === 'other' || this.fits(a.sport, entry.details.session)));   // logged by hand that day
     step((a, s, entry) => !entry && s.day === a.day && this.fits(a.sport, s.kind));   // as planned
     step((a, s, entry) => !entry && s.core && same(a, s) && due(a, s));               // planned for another day
     step((a, s, entry) => !entry && s.day === a.day);                                 // something else instead

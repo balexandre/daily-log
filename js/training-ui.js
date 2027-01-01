@@ -21,7 +21,7 @@ function trainingPart() {
     stravaBusy: false,
     stravaNote: '',          // how the last check went, shown on the card
 
-    TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES, ACTIVITIES,
+    TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES, ACTIVITIES, ACTIVITY_KINDS,
 
     get trainingOn() {
       return !!this.training?.enabled;
@@ -113,13 +113,19 @@ function trainingPart() {
     // "Tue ride · Wed weights · Sat HIIT", for the number of days you chose.
     get sessionDaysText() {
       const week = { type: 'plan', n: 1, monday: Training.monday(this.today) };
-      return Training.sessions(week, { days: this.sessionDays, midweek: this.training.midweek })
+      return Training.sessions(week, { days: this.sessionDays, midweek: this.training.midweek, rower: this.training.rower })
         .filter((s) => s.core).map((s) => `${this.weekdayOf(s.day)} ${s.kind === 'hiit' ? 'HIIT' : TRAINING_KINDS[s.kind].label.toLowerCase()}`).join(' · ');
     },
 
     async setMidweek(midweek) {
       await Store.saveTraining({ start_day: this.training.start_day, midweek });
       await this.loadTraining();
+    },
+
+    async setRower(rower) {
+      await Store.saveTraining({ start_day: this.training.start_day, rower });
+      await this.loadTraining();
+      this.showToast(rower ? 'Rowing is in your plan' : 'Rides instead of rowing');
     },
 
     // Weeks and days -----------------------------------------------------------
@@ -148,11 +154,17 @@ function trainingPart() {
       return this.trainingCheckins.find((c) => c.week === monday);
     },
 
+    // The plan of a week with what you picked instead; `swaps` can be given to try something out.
+    planOf(week, swaps = this.training.swaps) {
+      const { midweek, rower, days_history } = this.training;
+      const next = this.checkinFor(Dates.addDays(week.monday, -7))?.next;
+      return Training.sessions(week, { next, midweek, rower, swaps, days: Training.daysFor(days_history, week.monday) });
+    },
+
     sessionsOf(week) {
       if (!week || week.type === 'pause') return [];
-      const next = this.checkinFor(Dates.addDays(week.monday, -7))?.next;
       // Days of week 1 before the plan starts have nothing planned and don't count.
-      return Training.sessions(week, { next, midweek: this.training.midweek, days: Training.daysFor(this.training.days_history, week.monday) }).map((s) => {
+      return this.planOf(week).map((s) => {
         const plan = s.day < this.training.start_day ? { slot: s.slot, day: s.day, kind: 'free', title: 'Before you start', core: false } : s;
         // Something you logged stays visible, also when its day has no session any more.
         const d = plan.kind === 'free' ? this.logged(plan)?.details : null;
@@ -164,6 +176,22 @@ function trainingPart() {
     logged(session) {
       const monday = Training.monday(session.day);
       return this.sessionLog.find((e) => e.details.slot === session.slot && Training.monday(e.day) === monday);
+    },
+
+    // What you did for a planned session, for its row: null when nothing is logged yet.
+    didFor(session) {
+      const d = this.logged(session)?.details;
+      return d ? { ...Training.did(d), effort: d.effort, numbers: this.numbersText(d) } : null;
+    },
+
+    numbersText(d) {
+      return [d.minutes && `${d.minutes} min`, d.km && `${d.km} km`, d.watts && `${d.watts} W`].filter(Boolean).join(' · ');
+    },
+
+    // The kinds in the plan and in your log, for the legend.
+    get legendKinds() {
+      const used = new Set(this.trainingWeeks.flatMap((w) => this.sessionsOf(w)).map((s) => this.didFor(s)?.kind ?? s.kind));
+      return Object.keys(TRAINING_KINDS).filter((k) => used.has(k));
     },
 
     weekTitle(week) {
@@ -188,13 +216,14 @@ function trainingPart() {
       const sessions = this.sessionsOf(week);
       const minutes = (list) => list.reduce((sum, m) => sum + (m ?? 0), 0);
       const core = sessions.filter((s) => s.core);
+      const walks = sessions.filter((s) => (s.suggested ?? s).kind === 'walk');   // also when you picked something else that day
       return {
         core: core.filter((s) => this.logged(s)).length,
         coreTotal: core.length,
         planned: minutes(core.map((s) => s.minutes)),
         done: minutes(core.map((s) => this.logged(s)?.details.minutes)),
-        walksTotal: sessions.filter((s) => s.kind === 'walk').length,
-        walks: sessions.filter((s) => s.kind === 'walk' && this.logged(s)).length,
+        walksTotal: walks.length,
+        walks: walks.filter((s) => this.logged(s)).length,
       };
     },
 
@@ -269,12 +298,12 @@ function trainingPart() {
     },
 
     hasDistance(name) {
-      return ['Walk', 'Run', 'Ride'].includes(name);
+      return ['Walk', 'Run', 'Ride', 'Row'].includes(name);
     },
 
     extraText(entry) {
       const d = entry.details ?? {};
-      return [this.weekdayOf(entry.day), d.minutes && `${d.minutes} min`, d.km && `${d.km} km`, d.effort && `effort ${d.effort}`].filter(Boolean).join(' · ');
+      return [this.weekdayOf(entry.day), this.numbersText(d), d.effort && `effort ${d.effort}`].filter(Boolean).join(' · ');
     },
 
     weekdayOf(day, style = 'short') {
@@ -317,7 +346,7 @@ function trainingPart() {
       this.form = {
         id: null, session, size: session.core && this.suggestShort ? 'short' : 'full', hiit: session.hiit ?? null,
         minutes: 0, effort: null, watts: '', km: session.km ?? '', kg: this.lastKg(),
-        instead: '', date: inWeek ? today : session.day, time: inWeek ? Dates.hhmm(new Date()) : '12:00',
+        date: inWeek ? today : session.day, time: inWeek ? Dates.hhmm(new Date()) : '12:00',
         locked: Training.monday(session.day) > today, note: '',
       };
       this.resetMinutes();
@@ -327,14 +356,46 @@ function trainingPart() {
     editSession(entry) {
       const d = entry.details;
       const week = this.trainingWeeks.find((w) => w.monday === Training.monday(entry.day)) ?? this.closestWeek(entry.day);
-      const planned = this.sessionsOf(week).find((s) => s.slot === d.slot && s.kind === d.session);
       // What it was when you logged it, also if the plan has changed since.
-      const session = { slot: d.slot, day: entry.day, kind: d.session, title: d.name, rounds: d.rounds, blocks: d.blocks, ...planned, ...d.planned };
+      const kind = d.strava || !d.instead ? d.session : Training.did(d).kind;
+      const suggested = d.swapped ?? d.session;
+      const session = { ...this.planFor(week, d.slot, kind), day: entry.day, ...(kind === d.session && { title: d.name, rounds: d.rounds, blocks: d.blocks }), ...d.planned, suggested: suggested === kind ? undefined : { kind: suggested } };
       this.form = {
-        id: entry.id, session, size: d.size, hiit: d.hiit ?? null, strava: d.strava ?? null, instead: d.instead ?? '', minutes: d.minutes ?? '', effort: d.effort ?? null, watts: d.watts ?? '',
+        id: entry.id, session, size: d.size, hiit: d.hiit ?? session.hiit ?? null, strava: d.strava ?? null, minutes: d.minutes ?? '', effort: d.effort ?? null, watts: d.watts ?? '',
         km: d.km ?? '', kg: { ...d.kg }, date: entry.day, time: Dates.hhmm(entry.at), locked: false, note: d.note ?? '',
       };
       this.sheet = 'session';
+    },
+
+    // A day's session, as the plan has it or as another kind.
+    planFor(week, slot, kind = null) {
+      const plan = this.planOf(week, {}).find((s) => s.slot === slot);
+      if (!kind || kind === plan.kind) return plan;
+      if (plan.kind !== 'free') return this.planOf(week, { [plan.day]: kind }).find((s) => s.slot === slot);
+      return { ...Training.activity(kind, Training.numbers(week)), slot, day: plan.day, core: plan.core, n: week.n };
+    },
+
+    // Picking something else for a day. Remembered right away, so the week and Strava know about it.
+    async pickKind(kind) {
+      const { id, session } = this.form;
+      if (session.kind === kind) return;
+      const monday = Training.monday(session.day);
+      const week = this.trainingWeeks.find((w) => w.monday === monday && w.type !== 'pause') ?? this.closestWeek(session.day);
+      const plan = this.planFor(week, session.slot);
+      const picked = { ...this.planFor(week, session.slot, kind), day: session.day };
+      if (!id && this.training.swaps !== undefined) {   // the database has no room for it before migration 004
+        const { [plan.day]: _, ...others } = this.training.swaps;
+        this.training = await Store.saveTraining({ start_day: this.training.start_day, swaps: kind === plan.kind ? others : { ...others, [plan.day]: kind } });
+      }
+      Object.assign(this.form, { session: picked, hiit: picked.hiit ?? null, km: picked.km ?? '', watts: '' });
+      if (!id) this.resetMinutes();
+    },
+
+    // In the open panel: what Strava says you did, when that isn't the planned session.
+    get formDid() {
+      const { strava, session } = this.form;
+      const did = strava && Training.did({ strava, session: session.kind });
+      return did && did.kind !== session.kind ? did : null;
     },
 
     // The session in the open panel, with the HIIT you picked.
@@ -400,7 +461,7 @@ function trainingPart() {
       if (this.form.strava) details.strava = this.form.strava;
       if (session.kind === 'walk' || number(km)) details.km = number(km);
       if (session.kind === 'hiit') Object.assign(details, { hiit, blocks: session.blocks ?? null });
-      if (this.form.instead) details.instead = this.form.instead;
+      if (session.suggested) details.swapped = session.suggested.kind;
       if (['ride', 'hiit'].includes(session.kind) || number(watts)) details.watts = number(watts);
       if (session.kind === 'lift') {
         details.rounds = session.rounds;
@@ -430,8 +491,9 @@ function trainingPart() {
     },
 
     describeSession(d) {
+      const { name, insteadOf } = Training.did(d);
       return {
-        title: `${!d.extra && Strava.instead(d) ? `${Strava.instead(d)} instead of ${d.name}` : d.name}${d.minutes ? ` · ${d.minutes} min` : ''}`,
+        title: `${name}${insteadOf ? ` instead of ${insteadOf}` : ''}${d.minutes ? ` · ${d.minutes} min` : ''}`,
         tags: [
           d.extra ? 'Extra' : null,
           d.size === 'short' ? '10-minute version' : null,
@@ -442,20 +504,6 @@ function trainingPart() {
           d.strava ? 'Strava' : null,
         ].filter(Boolean),
       };
-    },
-
-    // What you can say you did instead of the planned session.
-    get insteadChoices() {
-      const planned = { walk: 'Walk', ride: 'Ride', lift: 'Weights', hiit: 'HIIT' }[this.form.session.kind];
-      return ACTIVITIES.filter((c) => c !== planned);
-    },
-
-    // What's in the week's row under the title: the plan, or what you did when Strava filled it in or it was something else.
-    rowText(session) {
-      const d = this.logged(session)?.details;
-      const instead = d && Strava.instead(d);
-      if (!d?.strava && !instead) return Training.facts(session);
-      return [instead && `${instead} instead`, d.minutes && `${d.minutes} min`, d.km && `${d.km} km`, d.watts && `${d.watts} W`, d.effort ? `effort ${d.effort}` : 'tap to add your effort'].filter(Boolean).join(' · ');
     },
 
     // Strava -------------------------------------------------------------------
@@ -594,6 +642,7 @@ function trainingPart() {
       };
       if (session.kind === 'hiit') Object.assign(details, { hiit: session.hiit, blocks: session.blocks ?? null });
       if (session.kind === 'lift') details.rounds = session.rounds;
+      if (session.suggested) details.swapped = session.suggested.kind;
       return this.addStravaEntry(activity, details);
     },
 

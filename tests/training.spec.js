@@ -12,6 +12,7 @@ const sheet = (page) => page.getByRole('dialog');
 const button = (scope, name) => scope.getByRole('button', { name, exact: true });
 const toast = (page) => page.getByRole('status');
 const row = (page, text) => page.locator('main button:visible', { hasText: text }).first();
+const plan = async (page) => (await db(page)).training[0];
 const tab = (page, name) => page.getByRole('navigation', { name: 'Main' }).first().getByRole('link', { name, exact: true });
 
 test('off by default, also when the database has no training tables', async ({ page }) => {
@@ -67,7 +68,7 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
     activity('4', 'Swim', '2026-12-30', 5)] }) });
   await expect(toast(page)).toContainText('3 activities filled in from Strava');
   await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
-  await expect(row(page, 'Tue')).toContainText('22 min · 9 km · 152 W · tap to add your effort');
+  await expect(row(page, 'Tue')).toContainText(/22 min · 9 km · 152 W\s+Tap to add your effort/);
   await expect(page.getByText('Extra this week')).toBeVisible();
   const log = await entries(page);
   expect(log).toHaveLength(3);
@@ -77,7 +78,7 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   await expect(sheet(page).getByRole('link', { name: 'View on Strava' })).toHaveAttribute('href', 'https://www.strava.com/activities/2');
   await button(sheet(page), 'Effort 5, Steady').click();
   await button(sheet(page), 'Save changes').click();
-  await expect(row(page, 'Tue')).toContainText('152 W · effort 5');
+  await expect(row(page, 'Tue')).toContainText(/152 W\s+Effort 5/);
   expect((await entries(page)).find((e) => e.details.strava?.id === '2').details).toMatchObject({ effort: 5, watts: 152, slot: 'tue' });
 
   page.on('dialog', (d) => d.accept());
@@ -302,17 +303,18 @@ test('after you rated the day, a later walk is extra and nobody asks', async ({ 
 
 test('something else instead: from Strava and by hand', async ({ page }) => {
   await openApp(page, { now: NOW, hash: 'training', seed: seed({ strava_accounts: [ANA], activities: [activity('1', 'Run', '2026-12-29', 30)] }) });
-  await expect(row(page, 'Tue')).toContainText('Run instead · 30 min · 9 km');
+  await expect(row(page, 'Tue')).toContainText(/Run\s+30 min · 9 km/);
   await row(page, 'Wed').click();
-  await sheet(page).getByLabel('What you did').selectOption('Swim');
+  await button(sheet(page), 'Swim').click();
+  await expect(sheet(page)).toContainText('Suggested: Weights');
   await button(sheet(page), 'Done, save it').click();
-  await expect(row(page, 'Wed')).toContainText('Swim instead');
+  await expect(row(page, 'Wed')).toContainText(/Easy swim[\s\S]*instead of Weights/);
   await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
   await row(page, 'Wed').click();
-  await expect(sheet(page).getByLabel('What you did')).toHaveValue('Swim');
+  await expect(button(sheet(page), 'Swim')).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
   await page.evaluate(() => { location.hash = 'today'; });
-  await expect(page.getByText('Swim instead of Weights', { exact: false })).toBeVisible();
+  await expect(page.getByText('Easy swim instead of Weights', { exact: false })).toBeVisible();
 });
 
 test('an extra ride does not take a session you still have to do', async ({ page }) => {
@@ -423,4 +425,77 @@ test('exercise logged from Today counts too, short strolls do not', async ({ pag
   await openApp(page, { now: NOW, hash: 'training', seed: seed({ entries: [quick('a', 20), quick('b', 5)] }) });
   await expect(page.getByText('One more activity makes this a good week', { exact: false })).toBeVisible();
   await expect(page.getByText('Tue · 20 min')).toBeVisible();
+});
+
+test('opening and closing every kind of card, one after the other, throws nothing', async ({ page }) => {
+  const strava = (id, sport) => ({ id, name: `${sport} ${id}`, sport, climb: 40, heart_rate: 131 });
+  const extra = { id: 'x', user_id: 'user-1', kind: 'exercise', at: '2026-12-29T10:00:00Z', day: '2026-12-29', symptom_id: null, severity: null, details: { type: 'workout', extra: true, name: 'Morning swim', minutes: 30, strava: strava('s', 'Swim') } };
+  await openApp(page, { now: '2027-01-03T17:00:00Z', hash: 'training', seed: seed({ entries: [byHand('2026-12-29', { strava: strava('1', 'VirtualRide') }), extra] }) });
+  const open = [() => row(page, 'Tue'), () => row(page, 'Sat'), () => row(page, 'Wed'), () => row(page, 'Mon'), () => page.locator('main button:visible', { hasText: 'Morning swim' }), () => button(page, '+ Add activity'), () => page.locator('main button:visible', { hasText: 'Glute bridge' })];
+  for (const which of [...open, ...open.reverse()]) {
+    await which().click();
+    await expect(sheet(page)).toBeVisible();
+    await page.waitForTimeout(100);
+    await button(sheet(page), 'Close').click();
+    await expect(sheet(page)).toBeHidden();
+  }
+});
+
+// The plan is a suggestion ------------------------------------------------------------
+
+test('picking rowing for the HIIT day: the week, Strava and the log follow', async ({ page }) => {
+  await openApp(page, { now: '2027-01-02T09:00:00Z', hash: 'training', seed: seed({ plan: { swaps: {}, rower: false } }) });
+  await row(page, 'Sat').click();
+  await button(sheet(page), 'Row').click();
+  await expect(sheet(page)).toContainText('Steady row');
+  await expect(sheet(page)).toContainText('20 to 24 strokes a minute');
+  await expect(sheet(page)).toContainText('Suggested: HIIT');
+  await button(sheet(page), 'Close').click();
+  await expect(row(page, 'Sat')).toContainText('instead of HIIT');
+  expect((await plan(page)).swaps).toEqual({ '2027-01-02': 'row' });
+
+  await row(page, 'Sat').click();   // and back
+  await button(sheet(page), 'HIIT').click();
+  await expect(sheet(page)).toContainText('HIIT · One-minutes');
+  expect((await plan(page)).swaps).toEqual({});
+  await button(sheet(page), 'Row').click();
+  await sheet(page).getByLabel('Kilometres').fill('4.2');
+  await sheet(page).getByRole('button', { name: /^Effort 5/ }).click();
+  await button(sheet(page), 'Done, save it').click();
+  await expect(row(page, 'Sat')).toContainText(/Steady row[\s\S]*10 min · 4.2 km[\s\S]*Effort 5[\s\S]*instead of HIIT/);
+  expect((await entries(page))[0].details).toMatchObject({ session: 'row', swapped: 'hiit', slot: 'sat', km: 4.2 });
+});
+
+test('a day shows the colour of what you did, also in the 12-week grid', async ({ page }) => {
+  const ride = { ...byHand('2026-12-30', { slot: 'wed', session: 'lift', name: 'Weights', strava: { id: '1', sport: 'VirtualRide', name: 'Zwift' }, minutes: 12, km: 5, watts: 147, effort: 5 }) };
+  await openApp(page, { now: NOW, hash: 'training', seed: seed({ entries: [ride] }) });
+  await expect(row(page, 'Wed')).toContainText(/Virtual ride[\s\S]*12 min · 5 km · 147 W[\s\S]*Effort 5[\s\S]*instead of Weights/);
+  await expect(row(page, 'Wed').locator('span.bg-ride')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Show Week 1 of 12' }).locator('span.bg-ride')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Show Week 1 of 12' }).locator('span.bg-lift')).toHaveCount(0);
+  await row(page, 'Wed').click();   // no weights to do any more
+  await expect(sheet(page)).toContainText('instead of Weights');
+  await expect(sheet(page).getByText('Squat to a chair')).toBeHidden();
+  await sheet(page).getByRole('button', { name: /^Effort 6/ }).click();
+  await button(sheet(page), 'Save changes').click();
+  await expect(row(page, 'Wed')).toContainText(/Virtual ride[\s\S]*Effort 6/);
+});
+
+test('a rowing machine: some rides become rowing, and rowing on Strava fills them in', async ({ page }) => {
+  await openApp(page, { now: '2027-01-03T18:00:00Z', hash: 'setup', seed: seed({ plan: { swaps: {}, rower: false, days_history: [{ from: '2026-12-28', days: 5 }] }, strava_accounts: [ANA], activities: [activity('erg', 'Rowing', '2027-01-03', 21)] }) });
+  await page.getByRole('group', { name: 'Rowing machine' }).getByRole('button', { name: 'Yes' }).click();
+  await expect(toast(page)).toContainText('Rowing is in your plan');
+  await expect(page.getByText('Tue ride · Wed weights · Fri weights · Sat HIIT · Sun row')).toBeVisible();
+  const kinds = await page.evaluate(() => [2, 3, 4, 5].map((days) => Training.weeks('2026-12-28').flatMap((w) => Training.sessions(w, { days, rower: true })).filter((s) => s.kind === 'row').length));
+  expect(kinds).toEqual([3, 6, 12, 12]);
+});
+
+test('without migration 004 a pick still works, it just is not remembered', async ({ page }) => {
+  await openApp(page, { now: NOW, hash: 'training', seed: seed() });
+  await row(page, 'Wed').click();
+  await button(sheet(page), 'Run').click();
+  await button(sheet(page), 'Done, save it').click();
+  await expect(row(page, 'Wed')).toContainText(/Easy run[\s\S]*instead of Weights/);
+  await tab(page, 'Setup').click();
+  await expect(page.getByText('Do you have a rowing machine?')).toHaveCount(0);
 });
