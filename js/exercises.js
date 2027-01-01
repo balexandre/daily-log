@@ -31,6 +31,7 @@ const Figure = {
   props: {
     chair: '<path d="M22 66h23M24 66v26M43 66v26M22 66V40" stroke-width="3" opacity=".4"/>',
     wall: '<path d="M106 -10V94" stroke-width="5" opacity=".3"/>',
+    rower: '<path d="M14 86h84" stroke-width="3" opacity=".4"/><path d="M18 86v8M96 86v8" stroke-width="3" opacity=".4"/><circle cx="108" cy="78" r="10" stroke-width="3" opacity=".4"/>',
     step: '<rect x="62" y="78" width="38" height="14" rx="1.5" fill="currentColor" stroke="none" opacity=".25"/>',
   },
 
@@ -220,6 +221,14 @@ const EXERCISES = {
     sore: 'Don’t hold your hands; just turn your palms forward and pull your shoulders back.',
     start: { shoulder: [58, 21], hip: [58, 49], near: { hand: [54, 49], elbow: [49, 35], foot: [58, 92] } },
     finish: { shoulder: [60, 21], hip: [58, 49], near: { hand: [39, 41], foot: [58, 92] }, arrows: [[[34, 48], [20, 40]]] },
+  },
+  erg: {
+    name: 'One rowing stroke', reps: 'Legs, back, arms. Then arms, back, legs', works: 'Legs, back and arms', group: 'rower',
+    steps: ['Start with bent knees, straight arms and a tall back.', 'Push with your legs first. Your arms stay straight.', 'Then lean back a little and pull the handle to your lower ribs.', 'Go back slowly: arms, body, and your knees last.'],
+    watch: 'Legs do most of the work. Don’t pull early with your arms.',
+    sore: 'Wrist or elbow sore? Stop, and ride or walk instead. It counts just as much.',
+    start: { shoulder: [74, 50], hip: [64, 77], near: { hand: [101, 60], foot: [90, 82] }, prop: 'rower' },
+    finish: { shoulder: [38, 51], hip: [47, 77], near: { hand: [54, 64], foot: [90, 82] }, prop: 'rower', arrows: [[[86, 62], [64, 62]]] },
   },
   kneehug: {
     name: 'Hug your knees', reps: '30 seconds', works: 'Lower back', group: 'stretch',

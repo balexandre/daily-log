@@ -41,7 +41,7 @@
             shade: tone('shade'),       // hover tint
             danger: { DEFAULT: tone('danger'), hover: tone('danger-hover') },
             accent: { DEFAULT: tone('accent'), soft: tone('accent-soft'), ink: tone('accent-ink'), 'on-ink': tone('accent-on-ink') },
-            walk: tone('walk'), ride: tone('ride'), lift: tone('lift'), hiit: tone('hiit'), free: tone('free'),   // Training: kinds of day
+            walk: tone('walk'), ride: tone('ride'), lift: tone('lift'), hiit: tone('hiit'), row: tone('row'), run: tone('run'), other: tone('other'), free: tone('free'),   // Training: kinds of day
             sym: { DEFAULT: tone('sym'), soft: tone('sym-soft'), ink: tone('sym-ink'), line: tone('sym-line'), deep: tone('sym-deep') },
           },
           fontFamily: { sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'] },
@@ -98,6 +98,9 @@
       --ride: 34 96 200;
       --lift: 118 66 190;
       --hiit: 190 30 78;
+      --row: 0 112 128;
+      --run: 178 72 8;
+      --other: 122 92 20;
       --free: 100 107 120;
     }
     :root[data-theme="dark"] {
@@ -129,6 +132,9 @@
       --ride: 125 170 252;
       --lift: 190 152 246;
       --hiit: 250 128 160;
+      --row: 80 204 220;
+      --run: 250 160 90;
+      --other: 220 190 110;
       --free: 150 157 170;
     }
     [x-cloak] { display: none !important; }
@@ -144,7 +150,7 @@
   <script src="js/strava.js"></script>
   <script src="js/training-ui.js"></script>
   <script src="js/app.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.9/dist/cdn.min.js"></script>
 </head>
 <body class="bg-ground font-sans text-ink antialiased" x-data="app()">
 
@@ -250,15 +256,21 @@
 
           <!-- Training: the plan for this day (only when it's on) -->
           <template x-if="daySession">
-            <section class="card overflow-hidden" aria-label="Training">
+            <section class="card overflow-hidden" aria-label="Training" x-data="{ get did() { return daySession && didFor(daySession); } }">
               <button class="w-full flex items-center gap-3 px-4 py-3 text-left disabled:cursor-default" :disabled="daySession.kind === 'free'" @click="openSession(daySession)">
-                <span class="w-11 h-11 shrink-0 rounded-xl grid place-items-center text-paper" :class="`bg-${TRAINING_KINDS[daySession.kind].color}`"><svg class="shrink-0 " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[daySession.kind].icon"></svg></span>
+                <span class="w-11 h-11 shrink-0 rounded-xl grid place-items-center text-paper" :class="`bg-${TRAINING_KINDS[did?.kind ?? daySession.kind].color}`"><svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[did?.kind ?? daySession.kind].icon"></svg></span>
                 <span class="flex-1 min-w-0 flex flex-col">
                   <span class="text-xs font-semibold text-muted" x-text="weekTitle(dayWeek)"></span>
-                  <span class="text-base font-bold" x-text="daySession.title"></span>
-                  <span x-show="daySession.kind !== 'free'" class="text-xs text-sub" x-text="rowText(daySession)"></span>
+                  <span class="text-base font-bold" x-text="did?.name ?? daySession.title"></span>
+                  <span x-show="!did && daySession.kind !== 'free'" class="text-xs text-sub" x-text="did ? '' : Training.facts(daySession)"></span>
+                  <span x-show="did" class="text-[13px] font-bold" :class="did && `text-${TRAINING_KINDS[did.kind].color}`" x-text="did?.numbers"></span>
+                  <span x-show="did" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
+                    <span x-show="did?.effort" class="h-5 px-2 rounded-full inline-flex items-center font-bold text-[#16181d]" :style="did?.effort && `background:${effortInfo(did.effort).color}`" x-text="did?.effort ? `Effort ${did.effort}` : ''"></span>
+                    <span x-show="!did?.effort" class="font-semibold text-accent" x-text="did && !did.effort ? 'Tap to add your effort' : ''"></span>
+                    <span x-show="did?.insteadOf" x-text="did?.insteadOf ? `instead of ${did.insteadOf}` : ''"></span>
+                  </span>
                 </span>
-                <span x-show="logged(daySession)" class="shrink-0 h-7 px-2.5 rounded-full bg-ink text-paper text-xs font-bold inline-flex items-center">Done ×</span>
+                <span x-show="did" class="shrink-0 h-7 px-2.5 rounded-full bg-ink text-paper text-xs font-bold inline-flex items-center gap-1.5">Done <svg width="9" height="9" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg></span>
                 <span x-show="!logged(daySession) && daySession.kind !== 'free'" class="shrink-0 text-sm font-bold text-accent">Open</span>
               </button>
               <p x-show="suggestShort && daySession.core && !logged(daySession)" class="px-4 pb-3 text-xs font-semibold text-sub">Two missed in a row, so today is the 10-minute version. It counts fully.</p>
@@ -577,20 +589,27 @@
           </section>
 
           <!-- The week, one colour per kind of day -->
+          <p x-show="week.type !== 'pause'" class="-mb-2 text-xs text-muted">The plan is a suggestion. Tap a day to do it, or to pick something else.</p>
           <div x-show="week.type !== 'pause'" class="card divide-y divide-rule overflow-hidden">
             <template x-for="s in sessionsOf(week)" :key="s.day">
-              <button class="w-full flex items-stretch gap-3 text-left disabled:cursor-default" :disabled="s.kind === 'free'" @click="openSession(s)">
-                <span class="w-14 shrink-0 flex flex-col items-center justify-center gap-0.5 py-2.5 text-paper" :class="`bg-${TRAINING_KINDS[s.kind].color}`">
+              <button x-data="{ get did() { return didFor(s); } }" class="w-full flex items-stretch gap-3 text-left disabled:cursor-default" :class="did && `bg-${TRAINING_KINDS[did.kind].color}/10`" :disabled="s.kind === 'free'" @click="openSession(s)">
+                <span class="w-14 shrink-0 flex flex-col items-center justify-center gap-0.5 py-2.5 text-paper" :class="`bg-${TRAINING_KINDS[did?.kind ?? s.kind].color}`">
                   <span class="text-[11px] font-bold" x-text="weekdayOf(s.day)"></span>
-                  <svg class="shrink-0 " width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[s.kind].icon"></svg>
+                  <svg class="shrink-0" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[did?.kind ?? s.kind].icon"></svg>
                 </span>
                 <span class="flex-1 min-w-0 flex flex-col justify-center py-2.5">
-                  <span class="text-[15px]" :class="[s.core ? 'font-bold' : 'font-semibold', s.day === today && 'underline underline-offset-4']" x-text="s.title"></span>
-                  <span x-show="s.kind !== 'free'" class="text-xs text-muted" x-text="rowText(s)"></span>
+                  <span class="text-[15px]" :class="[s.core ? 'font-bold' : 'font-semibold', s.day === today && 'underline underline-offset-4']" x-text="did?.name ?? s.title"></span>
+                  <span x-show="!did && s.kind !== 'free'" class="text-xs text-muted" x-text="did ? '' : Training.facts(s) + (s.suggested ? ` · instead of ${TRAINING_KINDS[s.suggested.kind].label}` : '')"></span>
+                  <span x-show="did" class="text-[13px] font-bold" :class="did && `text-${TRAINING_KINDS[did.kind].color}`" x-text="did?.numbers"></span>
+                  <span x-show="did" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-sub">
+                    <span x-show="did?.effort" class="h-5 px-2 rounded-full inline-flex items-center font-bold text-[#16181d]" :style="did?.effort && `background:${effortInfo(did.effort).color}`" x-text="did?.effort ? `Effort ${did.effort}` : ''"></span>
+                    <span x-show="!did?.effort" class="font-semibold text-accent" x-text="did && !did.effort ? 'Tap to add your effort' : ''"></span>
+                    <span x-show="did?.insteadOf" x-text="did?.insteadOf ? `instead of ${did.insteadOf}` : ''"></span>
+                  </span>
                 </span>
-                <span class="self-center pr-4 text-xs font-semibold text-sub">
-                  <span x-show="logged(s)" class="w-7 h-7 rounded-md grid place-items-center bg-ink text-paper text-xl font-bold leading-none" role="img" aria-label="Done">×</span>
-                  <span x-show="!logged(s) && s.core" class="block w-7 h-7 rounded-md border-[1.5px] border-edge" role="img" aria-label="Not done yet"></span>
+                <span class="self-center pr-4">
+                  <span x-show="did" class="w-7 h-7 rounded-md grid place-items-center bg-ink text-paper" role="img" aria-label="Done"><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg></span>
+                  <span x-show="!did && s.core" class="block w-7 h-7 rounded-md border-[1.5px] border-edge" role="img" aria-label="Not done yet"></span>
                 </span>
               </button>
             </template>
@@ -610,8 +629,10 @@
             </div>
             <template x-for="e in extrasOf(week)" :key="e.id">
               <div class="flex items-center justify-between gap-3 text-sm">
-                <button type="button" class="min-w-0 flex-1 flex flex-col text-left" @click="editEntry(e)"><span class="font-semibold truncate max-w-full" x-text="e.details?.name ?? capitalize(e.details?.type)"></span>
-                  <span class="text-xs text-muted" x-text="extraText(e)"></span></button>
+                <button type="button" x-data="{ get did() { return Training.did(e.details ?? {}); } }" class="min-w-0 flex-1 flex items-center gap-3 text-left" @click="editEntry(e)">
+                  <span class="w-9 h-9 shrink-0 rounded-[10px] grid place-items-center text-paper" :class="`bg-${TRAINING_KINDS[did.kind].color}`"><svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[did.kind].icon"></svg></span>
+                  <span class="min-w-0 flex flex-col"><span class="font-semibold truncate max-w-full" x-text="did.name"></span>
+                    <span class="text-xs text-muted" x-text="extraText(e)"></span></span></button>
                 <button type="button" x-show="canCount(e)" class="btn-secondary shrink-0" @click="openStravaDay(e.day)">Make it a session</button>
               </div>
             </template>
@@ -628,7 +649,7 @@
                 <button class="grid grid-cols-[52px_repeat(7,1fr)_16px] gap-1 items-center rounded-md" :class="w.monday === week.monday && 'ring-2 ring-accent ring-offset-2 ring-offset-surface'" @click="shownWeek = w.monday" :aria-label="`Show ${weekTitle(w)}, ${weekDates(w)}`">
                   <span class="text-[11px] font-semibold text-muted text-left pl-1" x-text="stripLabel(w.monday)"></span>
                   <template x-for="s in sessionsOf(w)" :key="s.day">
-                    <span class="h-5 rounded-[5px]" :class="s.kind === 'free' ? 'bg-well' : `bg-${TRAINING_KINDS[s.kind].color}${logged(s) ? '' : '/25'}`"></span>
+                    <span class="h-5 rounded-[5px]" :class="s.kind === 'free' ? 'bg-well' : `bg-${TRAINING_KINDS[didFor(s)?.kind ?? s.kind].color}${logged(s) ? '' : '/25'}`"></span>
                   </template>
                   <span x-show="w.type === 'pause'" class="col-span-7 h-5 rounded-[5px] border border-dashed border-edge text-[11px] font-semibold text-muted leading-[18px] text-center">paused</span>
                   <span class="text-sm leading-none text-walk" :role="isGoodWeek(w) && 'img'" :aria-label="isGoodWeek(w) && 'Good week'" x-text="isGoodWeek(w) ? '★' : ''"></span>
@@ -636,8 +657,8 @@
               </template>
             </div>
             <div class="flex flex-wrap gap-x-3 gap-y-1">
-              <template x-for="(k, id) in TRAINING_KINDS" :key="id">
-                <span class="inline-flex items-center gap-1.5 text-xs font-semibold" :class="`text-${k.color}`"><svg class="shrink-0 " width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[id].icon"></svg><span x-text="k.label"></span></span>
+              <template x-for="id in legendKinds" :key="id">
+                <span class="inline-flex items-center gap-1.5 text-xs font-semibold" :class="`text-${TRAINING_KINDS[id].color}`"><svg class="shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[id].icon"></svg><span x-text="TRAINING_KINDS[id].label"></span></span>
               </template>
             </div>
           </section>
@@ -798,6 +819,16 @@
                       <button type="button" class="seg" :class="training.midweek === 'ride' && 'seg-on'" :aria-pressed="training.midweek === 'ride'" @click="attempt(() => setMidweek('ride'))">No, ride instead</button>
                     </div>
                   </div>
+
+                  <template x-if="training.rower !== undefined">
+                    <div class="flex flex-col gap-2">
+                      <span class="flex flex-col"><span class="text-[15px] font-semibold">Do you have a rowing machine?</span><span class="text-xs text-muted">Then some of the rides become rowing</span></span>
+                      <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Rowing machine">
+                        <button type="button" class="seg" :class="training.rower && 'seg-on'" :aria-pressed="training.rower" @click="attempt(() => setRower(true))">Yes</button>
+                        <button type="button" class="seg" :class="!training.rower && 'seg-on'" :aria-pressed="!training.rower" @click="attempt(() => setRower(false))">No</button>
+                      </div>
+                    </div>
+                  </template>
 
                   <!-- Strava. Nothing here until the database has room for it (migration 003). -->
                   <template x-if="strava !== undefined">
@@ -1170,21 +1201,32 @@
           <template x-if="sheet === 'session' && formSession">
             <form class="flex flex-col min-h-0" @submit.prevent="attempt(() => saveSession())">
               <div class="flex items-center gap-3 pl-5 pr-3 pt-4 pb-3">
-                <span class="w-11 h-11 shrink-0 rounded-xl grid place-items-center text-paper" :class="`bg-${TRAINING_KINDS[formSession.kind].color}`"><svg class="shrink-0 " width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[formSession.kind].icon"></svg></span>
+                <span class="w-11 h-11 shrink-0 rounded-xl grid place-items-center text-paper" :class="`bg-${TRAINING_KINDS[formDid?.kind ?? formSession.kind].color}`"><svg class="shrink-0" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[formDid?.kind ?? formSession.kind].icon"></svg></span>
                 <div class="flex-1 min-w-0">
-                  <h2 class="text-xl font-bold tracking-tight leading-tight" x-text="formSession.title"></h2>
-                  <p class="text-[13px] text-muted" x-text="`${weekdayOf(form.session.day, 'long')} · ${form.size === 'short' ? `10 min · effort ${formPlan.effort}` : Training.facts(formSession)}`"></p>
+                  <h2 class="text-xl font-bold tracking-tight leading-tight" x-text="formDid?.name ?? formSession.title"></h2>
+                  <p class="text-[13px] text-muted" x-text="`${weekdayOf(form.session.day, 'long')} · ${formDid ? `instead of ${TRAINING_KINDS[formSession.kind].label}` : form.size === 'short' ? `10 min · effort ${formPlan.effort}` : Training.facts(formSession)}`"></p>
                 </div>
                 <button type="button" class="icon-btn" aria-label="Close" @click="closeSheet()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
               </div>
               <div class="overflow-y-auto px-5 pb-4 flex flex-col gap-5">
-                <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well shrink-0" role="group" aria-label="Version">
+                <!-- The plan is a suggestion: any other kind counts as much. Strava already knows what it was. -->
+                <section x-show="!form.strava" class="flex flex-col gap-2">
+                  <h3 class="label" x-text="form.id ? 'What you did' : 'What do you feel like?'"></h3>
+                  <div class="flex flex-wrap gap-1.5" role="group" aria-label="Activity">
+                    <template x-for="k in ACTIVITY_KINDS" :key="k">
+                      <button type="button" class="h-10 px-3 rounded-full border inline-flex items-center gap-1.5 text-[13px] font-semibold" :class="formSession.kind === k ? `bg-${TRAINING_KINDS[k].color} border-transparent text-paper` : `bg-surface border-line text-${TRAINING_KINDS[k].color}`" :aria-pressed="formSession.kind === k" :disabled="busy" @click="attempt(() => pickKind(k))"><svg class="shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="TRAINING_KINDS[k].icon"></svg><span x-text="TRAINING_KINDS[k].label"></span></button>
+                    </template>
+                  </div>
+                  <p class="text-xs text-muted" x-text="`Suggested: ${TRAINING_KINDS[(form.session.suggested ?? form.session).kind].label}. Anything else counts just as much.`"></p>
+                </section>
+
+                <div x-show="!formDid" class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well shrink-0" role="group" aria-label="Version">
                   <button type="button" class="seg" :class="form.size === 'full' && 'seg-on'" :aria-pressed="form.size === 'full'" @click="form.size = 'full'; resetMinutes()">Full</button>
                   <button type="button" class="seg" :class="form.size === 'short' && 'seg-on'" :aria-pressed="form.size === 'short'" @click="form.size = 'short'; resetMinutes()">10 minutes</button>
                 </div>
 
                 <!-- HIIT: with or without the bike -->
-                <section x-show="formSession.kind === 'hiit'" class="flex flex-col gap-2">
+                <section x-show="formSession.kind === 'hiit' && !formDid" class="flex flex-col gap-2">
                   <h3 class="label">Where do you want to do it?</h3>
                   <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Place">
                     <template x-for="(label, place) in HIIT_PLACES" :key="place">
@@ -1194,7 +1236,7 @@
                 </section>
 
                 <!-- From start to finish -->
-                <section class="flex flex-col gap-2.5">
+                <section x-show="!formDid" class="flex flex-col gap-2.5">
                   <h3 class="label">What to do, from start to finish</h3>
                   <div x-show="formSegments" class="card p-3" x-html="formSegments ? Training.chart(formSegments) : ''"></div>
                   <template x-for="(phase, i) in formPhases" :key="`${formSession.title} ${form.size} ${i}`">
@@ -1269,7 +1311,7 @@
                 <!-- HIIT: swap -->
                 <details x-show="formSession.kind === 'hiit' && form.size === 'full'" class="card group" :open="!!form.session.pick && !form.id">
                   <summary class="px-4 py-3 cursor-pointer list-none [&::-webkit-details-marker]:hidden flex items-center justify-between gap-3">
-                    <span class="flex flex-col"><span class="text-sm font-bold" x-text="form.session.pick ? 'Your pick this week' : 'Want a different one?'"></span><span class="text-xs text-muted" x-text="`Now: ${Training.hiit(form.hiit).name}`"></span></span>
+                    <span class="flex flex-col"><span class="text-sm font-bold" x-text="form.session.pick ? 'Your pick this week' : 'Want a different one?'"></span><span class="text-xs text-muted" x-text="form.hiit ? `Now: ${Training.hiit(form.hiit).name}` : ''"></span></span>
                     <span class="text-xs font-semibold text-accent group-open:hidden">Swap</span>
                   </summary>
                   <div class="px-4 pb-3 flex flex-col gap-1.5">
@@ -1291,13 +1333,6 @@
                     </div>
                   </template>
                   <div class="card divide-y divide-rule">
-                    <label x-show="!form.strava" class="flex items-center justify-between gap-3 px-4 py-2.5">
-                      <span class="text-[15px] font-semibold">What you did</span>
-                      <select class="h-10 min-w-0 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.instead">
-                        <option value="">As planned</option>
-                        <template x-for="c in insteadChoices" :key="c"><option :value="c" :selected="form.instead === c" x-text="c"></option></template>
-                      </select>
-                    </label>
                     <label class="flex items-center justify-between px-4 py-2.5">
                       <span class="text-[15px] font-semibold">Minutes <span class="text-xs font-medium text-muted" x-text="`plan ${formPlan.minutes}`"></span></span>
                       <input type="number" min="0" step="1" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.minutes">
@@ -1313,19 +1348,19 @@
                         </template>
                       </div>
                     </div>
-                    <label x-show="formSession.kind === 'walk' || (form.strava && form.strava.sport !== 'WeightTraining') || ['Walk', 'Run', 'Ride'].includes(form.instead)" class="flex items-center justify-between px-4 py-2.5">
+                    <label x-show="formSession.kind === 'walk' || (form.strava && form.strava.sport !== 'WeightTraining') || ['run', 'ride', 'row'].includes(formSession.kind)" class="flex items-center justify-between px-4 py-2.5">
                       <span class="text-[15px] font-semibold">Kilometres</span>
                       <input type="number" min="0" step="0.1" inputmode="decimal" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.km">
                     </label>
-                    <label x-show="formSession.kind === 'ride' || hiitPlace === 'bike'" class="flex items-center justify-between px-4 py-2.5">
+                    <label x-show="['ride', 'row'].includes(formDid?.kind ?? formSession.kind) || hiitPlace === 'bike'" class="flex items-center justify-between px-4 py-2.5">
                       <span class="text-[15px] font-semibold">Average watts <span class="text-xs font-medium text-muted">optional</span></span>
                       <input type="number" min="0" step="1" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.watts">
                     </label>
                     <div class="flex items-center justify-between gap-2 px-4 py-2.5">
                       <span class="text-[15px] font-semibold">When</span>
                       <div class="flex gap-2">
-                        <input type="date" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
-                        <input type="time" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" x-model="form.time" aria-label="Time">
+                        <input type="date" class="h-10 rounded-[10px] bg-rule px-1 min-w-0 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
+                        <input type="time" class="h-10 rounded-[10px] bg-rule px-1 min-w-0 text-base font-bold" x-model="form.time" aria-label="Time">
                       </div>
                     </div>
                   </div>
