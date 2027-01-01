@@ -8,6 +8,7 @@ function trainingPart() {
     training: null,          // your settings row; null until you first turn Training on
     trainingCheckins: [],
     sessionLog: [],          // logged sessions, from week 1 until today
+    extraLog: [],            // other exercise you logged, on top of the plan
     weighings: [],           // days with a weight
     shownWeek: null,         // the Monday of the week on the Training screen
     weightInput: '',
@@ -20,7 +21,7 @@ function trainingPart() {
     stravaBusy: false,
     stravaNote: '',          // how the last check went, shown on the card
 
-    TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES,
+    TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, LIFT_MOVES, EXERCISES, TRAINING_RULES, ACTIVITIES,
 
     get trainingOn() {
       return !!this.training?.enabled;
@@ -48,12 +49,14 @@ function trainingPart() {
     async loadSessions() {
       const entries = await Store.entries(Training.monday(this.training.start_day), Dates.key(), 'exercise');
       this.sessionLog = entries.filter((e) => e.details?.slot);
+      this.extraLog = entries.filter((e) => !e.details?.slot);
     },
 
     clearTraining() {
       this.training = null;
       this.trainingCheckins = [];
       this.sessionLog = [];
+      this.extraLog = [];
       this.weighings = [];
       this.shownWeek = null;
       this.weightInput = '';
@@ -195,6 +198,85 @@ function trainingPart() {
       };
     },
 
+    // Good weeks -----------------------------------------------------------------
+
+    extrasOf(week) {
+      return this.extraLog.filter((e) => Training.monday(e.day) === week.monday);
+    },
+
+    // Everything you did in a week: planned, walks and extras.
+    weekCount(week) {
+      const mine = (e) => Training.monday(e.day) === week.monday && e.day >= this.training.start_day;
+      return this.sessionLog.filter(mine).length + this.extraLog.filter((e) => mine(e) && e.details?.minutes >= Strava.MIN_MINUTES).length;
+    },
+
+    get goodWeeks() {
+      return Training.goodWeeks(this.trainingWeeks, (w) => this.weekCount(w), this.today);
+    },
+
+    isGoodWeek(week) {
+      return this.weekCount(week) >= Training.GOOD_WEEK;
+    },
+
+    get goodWeekTitle() {
+      const { row, list } = this.goodWeeks;
+      if (row > 1) return `${row} good weeks in a row`;
+      if (row === 1) return list.at(-1)?.good ? 'A good week' : '1 good week so far';
+      return 'Make it a good week';
+    },
+
+    get goodWeekText() {
+      const { row, best, list } = this.goodWeeks;
+      const now = this.trainingWeeks.find((w) => w.monday === Training.monday(this.today));
+      const record = best > row ? ` Your best row is ${best}.` : '';
+      if (!now) return list.length ? `You had ${list.filter((w) => w.good).length} good weeks in this plan.${record}` : 'Two activities make a good week, from the day your plan starts.';
+      if (now.type === 'pause') return `This week is paused. Your row waits for you.${record}`;
+      const count = this.weekCount(now);
+      return (count >= 2 ? 'This week is in. Anything more is a bonus.'
+        : count === 1 ? 'One down. One more activity makes this a good week, and 10 minutes is enough.'
+          : 'Two activities this week, 10 minutes each is enough.') + record;
+    },
+
+    // Saves something, and says so when it made the week a good one.
+    async cheer(day, action) {
+      const week = { monday: Training.monday(day) };
+      const before = this.isGoodWeek(week);
+      const result = await action();
+      if (!before && this.isGoodWeek(week) && this.toast) this.toast.message += ' · That makes it a good week!';
+      return result;
+    },
+
+    // Something extra, on top of the plan. Opens empty, or with one you logged.
+    openExtra(entry = null) {
+      const d = entry?.details ?? {};
+      const today = Dates.key();
+      const sunday = Dates.addDays(this.week.monday, 6);
+      this.form = {
+        id: entry?.id ?? null, extra: true, strava: d.strava ?? null, name: d.name ?? 'Walk', minutes: d.minutes ?? 20, km: d.km ?? '', watts: d.watts ?? null, effort: d.effort ?? null,
+        date: entry?.day ?? (sunday < today ? sunday : today), time: entry ? Dates.hhmm(entry.at) : sunday < today ? '12:00' : Dates.hhmm(new Date()),
+      };
+      this.sheet = 'extra';
+    },
+
+    async saveExtra() {
+      const { id, name, minutes, km, watts, effort, strava, date, time } = this.form;
+      if (!(Number(minutes) > 0)) throw new Error('How many minutes was it?');
+      const details = { type: name === 'Walk' ? 'walk' : 'workout', extra: true, name, minutes: Number(minutes), effort };
+      if (Number(km) > 0 && (strava || this.hasDistance(name))) details.km = Number(km);
+      if (watts) details.watts = watts;
+      if (strava) details.strava = strava;
+      await this.cheer(date, () => this.saveEntry({ kind: 'exercise', at: Dates.at(date, time), details }, { id, message: `${name} added` }));
+    },
+
+    hasDistance(name) {
+      return ['Walk', 'Run', 'Ride'].includes(name);
+    },
+
+    extraText(entry) {
+      const d = entry.details ?? {};
+      return [this.weekdayOf(entry.day), d.minutes && `${d.minutes} min`, d.km && `${d.km} km`, d.effort && `effort ${d.effort}`].filter(Boolean).join(' · ');
+    },
+
     weekdayOf(day, style = 'short') {
       return Dates.parse(day).toLocaleDateString(undefined, { weekday: style });
     },
@@ -333,23 +415,25 @@ function trainingPart() {
           details.note ??= existing.details.note;
           details.effort ??= existing.details.effort;
           if (strava) Object.assign(details, { strava, minutes: measured, km: distance, watts: power });
-          return this.saveEntry({ kind: 'exercise', at: strava ? new Date(existing.at) : at, details }, { id: existing.id });
+          return this.saveEntry({ kind: 'exercise', at: strava ? new Date(existing.at) : at, details }, { id: existing.id });   // already counted
         }
       }
-      await this.saveEntry({ kind: 'exercise', at, details }, { id, message: `${details.name} done` });
+      await this.cheer(date, () => this.saveEntry({ kind: 'exercise', at, details }, { id, message: `${details.name} done` }));
     },
 
     // Keeps the week in step when a session is saved, changed or deleted anywhere.
     trackSession(entry, gone = false) {
-      if (!entry.details?.slot) return;
-      const others = this.sessionLog.filter((e) => e.id !== entry.id);
-      this.sessionLog = gone ? others : [...others, entry].sort(byTime);
+      if (entry.kind !== 'exercise') return;
+      const list = entry.details?.slot ? 'sessionLog' : 'extraLog';
+      const others = this[list].filter((e) => e.id !== entry.id);
+      this[list] = gone ? others : [...others, entry].sort(byTime);
     },
 
     describeSession(d) {
       return {
-        title: `${Strava.instead(d) ? `${Strava.instead(d)} instead of ${d.name}` : d.name}${d.minutes ? ` · ${d.minutes} min` : ''}`,
+        title: `${!d.extra && Strava.instead(d) ? `${Strava.instead(d)} instead of ${d.name}` : d.name}${d.minutes ? ` · ${d.minutes} min` : ''}`,
         tags: [
+          d.extra ? 'Extra' : null,
           d.size === 'short' ? '10-minute version' : null,
           d.km ? `${d.km} km` : null,
           d.effort ? `Effort ${d.effort}` : null,
@@ -363,7 +447,7 @@ function trainingPart() {
     // What you can say you did instead of the planned session.
     get insteadChoices() {
       const planned = { walk: 'Walk', ride: 'Ride', lift: 'Weights', hiit: 'HIIT' }[this.form.session.kind];
-      return ['Walk', 'Run', 'Ride', 'Weights', 'HIIT', 'Swim', 'Something else'].filter((c) => c !== planned);
+      return ACTIVITIES.filter((c) => c !== planned);
     },
 
     // What's in the week's row under the title: the plan, or what you did when Strava filled it in or it was something else.
@@ -455,10 +539,12 @@ function trainingPart() {
         if (this.sheet) return;   // a card was opened meanwhile: closing it checks again
         this.stravaCheckedAt = Date.now();
         this.stravaActivities = activities.filter((a) => a.day >= since && a.day >= this.training.start_day);
+        const wasGood = this.isGoodWeek({ monday: Training.monday(Dates.key()) });
         const count = await this.fillFromStrava();
+        const nowGood = !wasGood && this.trainingOn && this.isGoodWeek({ monday: Training.monday(Dates.key()) });
         const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         this.stravaNote = `Checked at ${time}: ${[count ? `${count} filled in` : null, this.stravaAsk.length ? 'a day with more than one activity, choose what counts' : null].filter(Boolean).join(', ') || 'nothing new'}.`;
-        if (count) this.showToast(count === 1 ? '1 session filled in from Strava' : `${count} sessions filled in from Strava`);
+        if (count) this.showToast((count === 1 ? '1 activity filled in from Strava' : `${count} activities filled in from Strava`) + (nowGood ? ' · That makes it a good week!' : ''));
         else if (force) this.showToast(this.stravaAsk.length ? 'You did more than one thing. Choose what counts under Training' : 'Nothing new on Strava');
       } catch (e) {
         localStorage.setItem('strava-failed', Date.now());
@@ -470,19 +556,31 @@ function trainingPart() {
       }
     },
 
-    // Fills in what's clear and lists the days to ask about. Returns how many sessions were filled in.
+    // Fills in what's clear and lists the days to ask about. Returns how many activities were saved.
     async fillFromStrava() {
       await this.loadSessions();
       if (!this.training) return 0;
       const sessions = this.trainingWeeks.filter((w) => w.monday <= Dates.key()).flatMap((w) => this.sessionsOf(w));
-      const { fill, ask } = Strava.sort(this.stravaActivities, sessions, (s) => this.logged(s), { today: Dates.key(), ignored: this.training.strava_ignored });
+      const options = { today: Dates.key(), ignored: this.training.strava_ignored };
+      // First the ones you already added by hand as an extra.
+      const known = new Set([...this.sessionLog, ...this.extraLog].flatMap((e) => Strava.ids(e)));
+      let count = 0;
+      for (const activity of this.stravaActivities.filter((a) => !known.has(a.id) && !options.ignored?.includes(a.id))) {
+        const entry = Strava.sameExtra(activity, this.extraLog);
+        if (!entry) continue;
+        this.trackSession(await Store.updateEntry(entry.id, { details: { ...entry.details, ...Strava.numbers(activity) } }));
+        count++;
+      }
+      const { fill, ask, extra } = Strava.sort(this.stravaActivities, sessions, (s) => this.logged(s), { ...options, extras: this.extraLog });
       for (const { activity, session } of fill) await this.fillSession(session, activity);
+      for (const activity of extra) await this.addStravaExtra(activity);
+      count += fill.length + extra.length;
       this.stravaAsk = ask;
-      if (fill.length) {
+      if (count) {
         await this.loadSessions();
         if (this.view === 'today') await this.loadDay();
       }
-      return fill.length;
+      return count;
     },
 
     async fillSession(session, activity) {
@@ -496,6 +594,14 @@ function trainingPart() {
       };
       if (session.kind === 'hiit') Object.assign(details, { hiit: session.hiit, blocks: session.blocks ?? null });
       if (session.kind === 'lift') details.rounds = session.rounds;
+      return this.addStravaEntry(activity, details);
+    },
+
+    addStravaExtra(activity) {
+      return this.addStravaEntry(activity, { type: Strava.fits(activity.sport, 'walk') ? 'walk' : 'workout', extra: true, name: activity.name, effort: null, ...Strava.numbers(activity) });
+    },
+
+    async addStravaEntry(activity, details) {
       try {
         await Store.addEntry({ kind: 'exercise', at: activity.at, day: activity.day, details });
       } catch (e) {
@@ -503,23 +609,25 @@ function trainingPart() {
       }
     },
 
-    // Activities of a week that count for no session, without the days you still have to choose for.
-    stravaExtra(week) {
-      const used = new Set(this.sessionLog.flatMap((e) => Strava.ids(e)));
-      return this.stravaActivities.filter((a) => Training.monday(a.day) === week.monday && a.day >= this.training.start_day
-        && !used.has(a.id) && !this.stravaAsk.some((q) => q.day === a.day));
+    // An extra from Strava can still become your session.
+    canCount(entry) {
+      return Strava.ids(entry).some((id) => this.stravaDay(entry.day).some((a) => a.id === id));
+    },
+
+    // A day's activities, without the ones you deleted here.
+    stravaDay(day) {
+      return this.stravaActivities.filter((a) => a.day === day && !this.training.strava_ignored?.includes(a.id));
     },
 
     askTitle({ day }) {
-      const count = this.stravaActivities.filter((a) => a.day === day).length;
-      return `${count} activities on ${this.weekdayOf(day, 'long')}`;
+      return `${this.stravaDay(day).length} activities on ${this.weekdayOf(day, 'long')}`;
     },
 
     // Choosing what each activity of a day counts for.
     openStravaDay(day) {
       const picks = this.stravaAsk.find((q) => q.day === day)?.picks;
       const slotOf = (id) => (picks ? picks[id] : this.sessionLog.find((e) => Strava.ids(e).includes(id))?.details.slot) ?? '';
-      this.form = { day, items: this.stravaActivities.filter((a) => a.day === day).map((activity) => ({ activity, slot: slotOf(activity.id) })) };
+      this.form = { day, items: this.stravaDay(day).map((activity) => ({ activity, slot: slotOf(activity.id) })) };
       this.sheet = 'strava';
     },
 
@@ -552,14 +660,17 @@ function trainingPart() {
           await Store.deleteEntry(entry.id);
         }
       }
+      const chosen = [...picked.values()].flat().map((a) => a.id);
+      for (const entry of this.extraLog.filter((e) => Strava.ids(e).some((id) => chosen.includes(id)))) await Store.deleteEntry(entry.id);
       await this.loadSessions();
       const sessions = this.sessionsOf(this.trainingWeeks.find((w) => w.monday === monday));
       for (const [slot, activities] of picked) await this.fillSession(sessions.find((s) => s.slot === slot), Strava.combine(activities));
 
-      // Extra ones are remembered, so the question doesn't come back.
-      const ids = items.map((i) => i.activity.id);
-      const extra = items.filter((i) => !i.slot).map((i) => i.activity.id);
-      await this.setIgnored([...(this.training.strava_ignored ?? []).filter((id) => !ids.includes(id)), ...extra]);
+      // The rest is logged as extra, so the question doesn't come back.
+      const extras = new Set(this.extraLog.flatMap((e) => Strava.ids(e)));
+      for (const { activity, slot } of items) {
+        if (!slot && !extras.has(activity.id) && Strava.minutes(activity) >= Strava.MIN_MINUTES) await this.addStravaExtra(activity);
+      }
       await this.fillFromStrava();
       if (this.view === 'today') await this.loadDay();
       this.sheet = null;

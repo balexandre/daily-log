@@ -565,6 +565,17 @@
             </section>
           </template>
 
+          <!-- Good weeks: two activities are enough -->
+          <section class="card p-4 flex items-center gap-4" aria-label="Good weeks">
+            <span class="flex gap-1.5 shrink-0" aria-hidden="true">
+              <template x-for="n in 2" :key="n">
+                <span class="w-9 h-9 rounded-full grid place-items-center text-base font-bold" :class="weekCount({ monday: Training.monday(today) }) >= n ? 'bg-walk text-paper' : 'border-2 border-dashed border-edge'" x-text="weekCount({ monday: Training.monday(today) }) >= n ? '★' : ''"></span>
+              </template>
+            </span>
+            <span class="min-w-0 flex flex-col"><span class="text-base font-bold" x-text="goodWeekTitle"></span>
+              <span class="text-xs text-muted" x-text="goodWeekText"></span></span>
+          </section>
+
           <!-- The week, one colour per kind of day -->
           <div x-show="week.type !== 'pause'" class="card divide-y divide-rule overflow-hidden">
             <template x-for="s in sessionsOf(week)" :key="s.day">
@@ -590,35 +601,37 @@
             <button class="btn-secondary" :disabled="busy" @click="attempt(() => togglePause())" x-text="week.type === 'pause' ? 'Un-pause this week' : 'Pause this week'"></button>
           </div>
 
-          <!-- On Strava, on top of the plan -->
-          <template x-if="strava && stravaExtra(week).length">
-            <section class="card p-4 flex flex-col gap-2.5">
-              <h2 class="text-base font-bold">Extra this week</h2>
-              <template x-for="a in stravaExtra(week)" :key="a.id">
-                <div class="flex items-center justify-between gap-3 text-sm">
-                  <span class="min-w-0 flex flex-col"><span class="font-semibold truncate" x-text="a.name"></span>
-                    <span class="text-xs text-muted"><span x-text="`${weekdayOf(a.day)} · ${Strava.minutes(a)} min · `"></span><a class="font-bold underline" :href="Strava.url(a.id)" target="_blank" rel="noopener">View on Strava</a></span></span>
-                  <button type="button" class="btn-secondary shrink-0" @click="openStravaDay(a.day)">Count it</button>
-                </div>
-              </template>
-              <p class="text-xs text-muted">On top of the plan. Was one of these your session? Tap “Count it”.</p>
-            </section>
-          </template>
+          <!-- On top of the plan, logged here or from Strava -->
+          <section x-show="week.monday <= today" class="card p-4 flex flex-col gap-3">
+            <div class="flex items-center justify-between gap-3">
+              <span class="flex flex-col"><h2 class="text-base font-bold">Extra this week</h2>
+                <span class="text-xs text-muted" x-text="strava ? 'On top of the plan. What you record on Strava comes in by itself.' : 'On top of the plan.'"></span></span>
+              <button type="button" class="btn-secondary shrink-0" @click="openExtra()">+ Add activity</button>
+            </div>
+            <template x-for="e in extrasOf(week)" :key="e.id">
+              <div class="flex items-center justify-between gap-3 text-sm">
+                <button type="button" class="min-w-0 flex-1 flex flex-col text-left" @click="editEntry(e)"><span class="font-semibold truncate max-w-full" x-text="e.details?.name ?? capitalize(e.details?.type)"></span>
+                  <span class="text-xs text-muted" x-text="extraText(e)"></span></button>
+                <button type="button" x-show="canCount(e)" class="btn-secondary shrink-0" @click="openStravaDay(e.day)">Make it a session</button>
+              </div>
+            </template>
+          </section>
 
           <!-- All weeks -->
           <section class="card p-4 flex flex-col gap-3">
             <div class="flex justify-between items-baseline">
               <h2 class="text-base font-bold" x-text="`All ${training.weeks} weeks`"></h2>
-              <span class="text-xs text-muted">Filled = done</span>
+              <span class="text-xs text-muted">Filled = done · ★ good week</span>
             </div>
             <div class="flex flex-col gap-1">
               <template x-for="w in trainingWeeks" :key="w.monday">
-                <button class="grid grid-cols-[52px_repeat(7,1fr)] gap-1 items-center rounded-md" :class="w.monday === week.monday && 'ring-2 ring-accent ring-offset-2 ring-offset-surface'" @click="shownWeek = w.monday" :aria-label="`Show ${weekTitle(w)}, ${weekDates(w)}`">
+                <button class="grid grid-cols-[52px_repeat(7,1fr)_16px] gap-1 items-center rounded-md" :class="w.monday === week.monday && 'ring-2 ring-accent ring-offset-2 ring-offset-surface'" @click="shownWeek = w.monday" :aria-label="`Show ${weekTitle(w)}, ${weekDates(w)}`">
                   <span class="text-[11px] font-semibold text-muted text-left pl-1" x-text="stripLabel(w.monday)"></span>
                   <template x-for="s in sessionsOf(w)" :key="s.day">
                     <span class="h-5 rounded-[5px]" :class="s.kind === 'free' ? 'bg-well' : `bg-${TRAINING_KINDS[s.kind].color}${logged(s) ? '' : '/25'}`"></span>
                   </template>
                   <span x-show="w.type === 'pause'" class="col-span-7 h-5 rounded-[5px] border border-dashed border-edge text-[11px] font-semibold text-muted leading-[18px] text-center">paused</span>
+                  <span class="text-sm leading-none text-walk" :role="isGoodWeek(w) && 'img'" :aria-label="isGoodWeek(w) && 'Good week'" x-text="isGoodWeek(w) ? '★' : ''"></span>
                 </button>
               </template>
             </div>
@@ -1371,6 +1384,62 @@
                 </template>
               </div>
               <div class="px-5 pt-3 pb-safe border-t border-line"><button class="btn-primary" :disabled="busy">Save</button></div>
+            </form>
+          </template>
+
+          <!-- Training: something extra -->
+          <template x-if="sheet === 'extra' && form.extra">
+            <form class="flex flex-col min-h-0" @submit.prevent="attempt(() => saveExtra())">
+              <div class="flex items-start justify-between pl-5 pr-3 pt-4 pb-3">
+                <div>
+                  <h2 class="text-[22px] font-bold tracking-tight" x-text="form.id ? 'Edit extra activity' : 'Add an activity'"></h2>
+                  <p class="text-[13px] text-muted">On top of the plan. About 10 minutes or more counts for a good week.</p>
+                </div>
+                <button type="button" class="icon-btn" aria-label="Close" @click="closeSheet()"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+              </div>
+              <div class="overflow-y-auto px-4 pb-4 flex flex-col gap-3">
+                <div x-show="!form.strava" class="flex flex-wrap gap-2" role="group" aria-label="What did you do?">
+                  <template x-for="c in ACTIVITIES" :key="c"><button type="button" class="chip" :class="form.name === c && 'chip-on'" :aria-pressed="form.name === c" @click="form.name = c" x-text="c"></button></template>
+                </div>
+                <template x-if="form.strava">
+                  <div class="card px-4 py-3 flex items-center justify-between gap-3">
+                    <span class="min-w-0 flex flex-col"><span class="text-sm font-bold truncate" x-text="form.strava.name"></span><span class="text-xs text-muted">From Strava</span></span>
+                    <a class="shrink-0 text-xs font-bold underline" :href="Strava.url(form.strava.id)" target="_blank" rel="noopener">View on Strava</a>
+                  </div>
+                </template>
+                <div class="card divide-y divide-rule">
+                  <label class="flex items-center justify-between px-4 py-2.5">
+                    <span class="text-[15px] font-semibold">Minutes</span>
+                    <input type="number" min="1" step="1" inputmode="numeric" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.minutes">
+                  </label>
+                  <label x-show="form.strava || hasDistance(form.name)" class="flex items-center justify-between px-4 py-2.5">
+                    <span class="text-[15px] font-semibold">Kilometres <span class="text-xs font-medium text-muted">optional</span></span>
+                    <input type="number" min="0" step="0.1" inputmode="decimal" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.km">
+                  </label>
+                  <div class="px-4 py-3 flex flex-col gap-2">
+                    <div class="flex justify-between items-baseline">
+                      <span class="text-[15px] font-semibold">Effort <span class="text-xs font-medium text-muted">optional</span></span>
+                      <span class="text-sm font-bold" x-text="form.effort ? effortInfo(form.effort).name : ''"></span>
+                    </div>
+                    <div class="grid grid-cols-10 gap-1">
+                      <template x-for="e in EFFORTS" :key="e.n">
+                        <button type="button" class="h-10 rounded-[10px] text-sm font-bold text-[#16181d]" :class="form.effort === e.n && 'ring-2 ring-ink ring-offset-2 ring-offset-surface'" :style="`background:${e.color}`" :aria-pressed="form.effort === e.n" :aria-label="`Effort ${e.n}, ${e.name}`" @click="form.effort = form.effort === e.n ? null : e.n" x-text="e.n"></button>
+                      </template>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 px-4 py-2.5">
+                    <span class="text-[15px] font-semibold">When</span>
+                    <div class="flex gap-2">
+                      <input type="date" class="h-10 rounded-[10px] bg-rule px-1 min-w-0 text-base font-bold" x-model="form.date" :max="today" aria-label="Day">
+                      <input type="time" class="h-10 rounded-[10px] bg-rule px-1 min-w-0 text-base font-bold" x-model="form.time" aria-label="Time">
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="px-5 pt-3 pb-safe border-t border-line flex gap-2">
+                <button x-show="form.id" type="button" class="btn-secondary shrink-0 h-14 rounded-2xl text-sym-ink" @click="attempt(() => deleteEditedEntry())">Delete</button>
+                <button class="btn-primary" :disabled="busy" x-text="form.id ? 'Save changes' : 'Add it'"></button>
+              </div>
             </form>
           </template>
 

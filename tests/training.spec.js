@@ -65,7 +65,7 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   await openApp(page, { now: NOW, hash: 'training', seed: seed({ strava_accounts: [ANA], entries: [byHand], activities: [
     activity('1', 'Walk', '2026-12-28', 57), activity('2', 'VirtualRide', '2026-12-29', 22, { watts: 151.6 }), activity('3', 'WeightTraining', '2026-12-30', 18, { meters: 0 }),
     activity('4', 'Swim', '2026-12-30', 5)] }) });
-  await expect(toast(page)).toContainText('3 sessions filled in from Strava');
+  await expect(toast(page)).toContainText('3 activities filled in from Strava');
   await expect(page.getByText('2 / 3', { exact: true })).toBeVisible();
   await expect(row(page, 'Tue')).toContainText('22 min · 9 km · 152 W · tap to add your effort');
   await expect(page.getByText('Extra this week')).toBeVisible();
@@ -171,7 +171,7 @@ const comeBack = async (page) => {
 };
 const byHand = (day, more = {}) => ({ id: 'mine', user_id: 'user-1', kind: 'exercise', at: `${day}T15:00:00Z`, day, symptom_id: null, severity: null,
   details: { type: 'workout', slot: 'tue', session: 'ride', name: 'Steady ride', size: 'full', minutes: 20, effort: 5, note: null, planned: { minutes: 20, effort: 5 }, ...more } });
-const logged = async (page) => (await entries(page)).map((e) => `${e.details.slot} ${e.details.strava?.id ?? 'by hand'}`).sort();
+const logged = async (page) => (await entries(page)).map((e) => `${e.details.slot ?? 'extra'} ${e.details.strava?.id ?? 'by hand'}`).sort();
 const four = { days_history: [{ from: '2026-12-28', days: 4 }] };
 
 test('a card open while Strava has news: one entry, with your effort and the measured time', async ({ page }) => {
@@ -240,25 +240,25 @@ test('two activities on a day: you choose, and it does not ask again', async ({ 
   await expect(pick(page, 'Ride commute')).toHaveValue('');
   await button(sheet(page), 'Save').click();
   await expect(sheet(page)).toBeHidden();
-  expect(await logged(page)).toEqual(['tue real']);
-  expect((await entries(page))[0].details).toMatchObject({ minutes: 45, km: 21, size: 'full' });
-  expect((await entries(page))[0].details.watts).toBeUndefined();
+  expect(await logged(page)).toEqual(['extra commute', 'tue real']);
+  expect((await entries(page)).find((e) => e.details.slot).details).toMatchObject({ minutes: 45, km: 21, size: 'full' });
+  expect((await entries(page)).find((e) => e.details.slot).details.watts).toBeUndefined();
 
   await page.reload();
-  await expect(page.getByText('Extra this week')).toBeVisible();
+  await expect(page.getByText('Ride commute')).toBeVisible();
   await expect(page.getByText('2 activities on Tuesday')).toHaveCount(0);
 
   // Changed your mind: both together.
-  await button(page, 'Count it').click();
+  await button(page, 'Make it a session').click();
   await expect(pick(page, 'Ride real')).toHaveValue('tue');
   await pick(page, 'Ride commute').selectOption('tue');
   await button(sheet(page), 'Save').click();
   await expect(sheet(page)).toBeHidden();
   await expect(row(page, 'Tue')).toContainText('55 min · 24 km · 90 W');
-  expect((await entries(page))[0].details.strava).toMatchObject({ id: 'real', also: ['commute'], name: 'Ride real + 1 more' });
+  expect((await entries(page)).find((e) => e.details.slot).details.strava).toMatchObject({ id: 'real', also: ['commute'], name: 'Ride real + 1 more' });
   await comeBack(page);
   expect(await logged(page)).toEqual(['tue real']);
-  await expect(page.getByText('Extra this week')).toHaveCount(0);
+  await expect(page.getByText('Ride commute')).toHaveCount(0);
 
   // Deleting it forgets both.
   page.on('dialog', (d) => d.accept());
@@ -297,7 +297,7 @@ test('after you rated the day, a later walk is extra and nobody asks', async ({ 
     activities: [activity('1', 'Ride', '2026-12-29', 22), activity('dog', 'Walk', '2026-12-29', 40)] }) });
   await expect(page.getByText('Extra this week')).toBeVisible();
   await expect(page.getByText('activities on Tuesday')).toHaveCount(0);
-  expect(await logged(page)).toEqual(['tue 1']);
+  expect(await logged(page)).toEqual(['extra dog', 'tue 1']);
 });
 
 test('something else instead: from Strava and by hand', async ({ page }) => {
@@ -360,4 +360,67 @@ test('the kilometres of a Strava ride can be cleared and typed again', async ({ 
   await km.fill('9.4');
   await button(sheet(page), 'Save changes').click();
   await expect(row(page, 'Tue')).toContainText('9.4 km');
+});
+
+// Good weeks and extras ------------------------------------------------------------
+
+test('adding an extra activity from the Training screen', async ({ page }) => {
+  await openApp(page, { now: NOW, hash: 'training', seed: seed({ missing: ['strava_accounts'] }) });
+  await expect(page.getByText('Make it a good week', { exact: true })).toBeVisible();
+  await button(page, '+ Add activity').click();
+  await button(sheet(page), 'Swim').click();
+  await sheet(page).getByLabel('Minutes').fill('30');
+  await button(sheet(page), 'Add it').click();
+  await expect(toast(page)).toContainText('Swim added');
+  await expect(page.getByText('One more activity makes this a good week', { exact: false })).toBeVisible();
+  expect((await entries(page))[0]).toMatchObject({ kind: 'exercise', day: '2026-12-30', details: { extra: true, name: 'Swim', minutes: 30 } });
+  expect((await entries(page))[0].details.km).toBeUndefined();
+
+  await row(page, 'Tue').click();
+  await button(sheet(page), 'Done, save it').click();
+  await expect(toast(page)).toContainText('That makes it a good week!');
+  await expect(page.getByText('A good week', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Good week' })).toHaveCount(1);
+
+  page.on('dialog', (d) => d.accept());
+  await page.locator('main button:visible', { hasText: 'Swim' }).click();
+  await expect(button(sheet(page), 'Swim')).toHaveAttribute('aria-pressed', 'true');
+  await button(sheet(page), 'Delete').click();
+  await expect(page.getByText('One more activity makes this a good week', { exact: false })).toBeVisible();
+});
+
+test('the row of good weeks: a pause keeps it, a missed week starts a new one', async ({ page }) => {
+  await openApp(page, { now: NOW, seed: seed() });
+  const rows = await page.evaluate(() => {
+    const of = (counts, paused, today) => {
+      const weeks = Training.weeks('2026-12-28', paused);
+      const { row, best } = Training.goodWeeks(weeks, (w) => counts[weeks.indexOf(w)] ?? 0, today);
+      return [row, best];
+    };
+    return [
+      of([2, 3, 0], [], '2027-01-12'),               // this week can still become one
+      of([2, 3, 0, 2], [], '2027-01-19'),            // the third was missed
+      of([2, 3, 0, 2], ['2027-01-11'], '2027-01-19'), // the third was paused
+      of([2, 2, 1], [], '2027-01-17'),               // Sunday: still open
+      of([2, 2, 1], [], '2027-01-18'),
+      of([], [], '2026-12-20'),
+    ];
+  });
+  expect(rows).toEqual([[2, 2], [1, 2], [3, 3], [2, 2], [0, 2], [0, 0]]);
+});
+
+test('an extra added by hand is completed by Strava, not added twice', async ({ page }) => {
+  const swim = { id: 'x', user_id: 'user-1', kind: 'exercise', at: '2026-12-29T10:00:00Z', day: '2026-12-29', symptom_id: null, severity: null, details: { type: 'workout', extra: true, name: 'Swim', minutes: 30, effort: 6 } };
+  await openApp(page, { now: NOW, hash: 'training', seed: seed({ strava_accounts: [ANA], entries: [swim], activities: [activity('s', 'Swim', '2026-12-29', 32, { meters: 1500 })] }) });
+  await expect.poll(() => logged(page)).toEqual(['extra s']);
+  expect((await entries(page))[0].details).toMatchObject({ name: 'Swim', minutes: 32, km: 1.5, effort: 6 });
+  await comeBack(page);
+  expect(await logged(page)).toEqual(['extra s']);
+});
+
+test('exercise logged from Today counts too, short strolls do not', async ({ page }) => {
+  const quick = (id, minutes) => ({ id, user_id: 'user-1', kind: 'exercise', at: '2026-12-29T10:00:00Z', day: '2026-12-29', symptom_id: null, severity: null, details: { type: 'walk', minutes } });
+  await openApp(page, { now: NOW, hash: 'training', seed: seed({ entries: [quick('a', 20), quick('b', 5)] }) });
+  await expect(page.getByText('One more activity makes this a good week', { exact: false })).toBeVisible();
+  await expect(page.getByText('Tue · 20 min')).toBeVisible();
 });
