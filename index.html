@@ -693,7 +693,7 @@
           <!-- Exercises -->
           <section class="card p-4 flex flex-col gap-3">
             <h2 class="text-base font-bold">Exercises</h2>
-            <template x-for="group in [['warmup', 'Warm-up'], ['strength', 'Weights'], ['cardio', 'HIIT without the bike'], ['stretch', 'Stretches']]" :key="group[0]">
+            <template x-for="group in [['warmup', 'Warm-up'], ['strength', 'Strength'], ['cardio', 'HIIT without the bike'], ['stretch', 'Stretches']]" :key="group[0]">
               <div class="flex flex-col gap-2">
               <h3 class="label" x-text="group[1]"></h3>
             <div class="grid grid-cols-2 gap-2.5">
@@ -813,20 +813,28 @@
                     <input type="date" class="h-10 rounded-[10px] bg-rule px-2 text-base font-bold" :value="training.start_day" @change="attempt(() => setTrainingStart($event.target.value))">
                   </label>
                   <div class="flex flex-col gap-2">
-                    <span class="text-[15px] font-semibold">Include weights?</span>
-                    <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Include weights?">
+                    <span class="text-[15px] font-semibold">Include strength days?</span>
+                    <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Include strength days?">
                       <button type="button" class="seg" :class="training.midweek === 'lift' && 'seg-on'" :aria-pressed="training.midweek === 'lift'" @click="attempt(() => setMidweek('lift'))">Yes</button>
-                      <button type="button" class="seg" :class="training.midweek === 'ride' && 'seg-on'" :aria-pressed="training.midweek === 'ride'" @click="attempt(() => setMidweek('ride'))">No, ride instead</button>
+                      <button type="button" class="seg" :class="training.midweek === 'ride' && 'seg-on'" :aria-pressed="training.midweek === 'ride'" @click="attempt(() => setMidweek('ride'))">No, cardio instead</button>
                     </div>
                   </div>
 
-                  <template x-if="training.rower !== undefined">
+                  <!-- Nothing here until the database has room for it (migration 005) -->
+                  <template x-if="training.gear !== undefined">
                     <div class="flex flex-col gap-2">
-                      <span class="flex flex-col"><span class="text-[15px] font-semibold">Do you have a rowing machine?</span><span class="text-xs text-muted">Then some of the rides become rowing</span></span>
-                      <div class="grid grid-cols-2 gap-1 p-1 rounded-[14px] bg-well" role="group" aria-label="Rowing machine">
-                        <button type="button" class="seg" :class="training.rower && 'seg-on'" :aria-pressed="training.rower" @click="attempt(() => setRower(true))">Yes</button>
-                        <button type="button" class="seg" :class="!training.rower && 'seg-on'" :aria-pressed="!training.rower" @click="attempt(() => setRower(false))">No</button>
+                      <span class="flex flex-col"><span class="text-[15px] font-semibold">What can you train with?</span><span class="text-xs text-muted">The plan only suggests what you tick. On the day you can still pick anything.</span></span>
+                      <div class="grid grid-cols-2 gap-2" role="group" aria-label="What can you train with?">
+                        <template x-for="(g, id) in GEAR" :key="id">
+                          <button type="button" class="relative rounded-2xl border-2 p-3 pr-9 text-left flex flex-col gap-1" :class="gear.includes(id) ? 'border-ink bg-surface' : 'border-line bg-surface text-sub'" :aria-pressed="gear.includes(id)" :disabled="busy" @click="attempt(() => toggleGear(id))">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" x-html="g.icon"></svg>
+                            <span class="text-sm font-bold leading-tight" x-text="g.label"></span>
+                            <span class="text-xs text-muted leading-snug" x-text="g.does"></span>
+                            <span class="absolute top-2.5 right-2.5 w-6 h-6 rounded-md grid place-items-center" :class="gear.includes(id) ? 'bg-ink text-paper' : 'border-[1.5px] border-edge'"><svg x-show="gear.includes(id)" width="12" height="12" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg></span>
+                          </button>
+                        </template>
                       </div>
+                      <p x-show="!gear.length" class="text-xs text-sub">Nothing ticked: brisk walks, and strength and HIIT with only your body.</p>
                     </div>
                   </template>
 
@@ -1298,7 +1306,7 @@
                       <ol class="list-decimal pl-5 text-sm text-sub flex flex-col gap-0.5"><template x-for="step in EXERCISES[id].steps" :key="step"><li x-text="step"></li></template></ol>
                       <p class="text-xs text-sub"><strong>Watch:</strong> <span x-text="EXERCISES[id].watch"></span></p>
                       <p class="text-xs text-sub"><strong>If something hurts:</strong> <span x-text="EXERCISES[id].sore"></span></p>
-                      <label x-show="formSession.kind === 'lift' && EXERCISES[id].load" class="flex items-center justify-between pt-2 border-t border-rule">
+                      <label x-show="formSession.loaded && EXERCISES[id].load" class="flex items-center justify-between pt-2 border-t border-rule">
                         <span class="text-sm font-semibold">Dumbbell, kg <span class="font-medium text-muted" x-text="lastKg()[id] ? `(last: ${lastKg()[id]})` : ''"></span></span>
                         <input type="number" min="0" step="0.5" inputmode="decimal" class="w-24 h-10 rounded-[10px] bg-rule px-3 text-base font-bold text-right" x-model="form.kg[id]">
                       </label>

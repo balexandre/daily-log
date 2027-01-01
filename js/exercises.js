@@ -22,6 +22,10 @@ const Figure = {
     return `<g stroke="rgb(var(--lift))"><path d="M${x - 6} ${y}h12" stroke-width="2.5"/><path d="M${x - 6} ${y - 4}v8M${x + 6} ${y - 4}v8" stroke-width="4"/></g>`;
   },
 
+  band(points) {
+    return `<polyline points="${points.map((p) => p.join(',')).join(' ')}" stroke="rgb(var(--ride))" stroke-width="2.5"/>`;
+  },
+
   arrow([ax, ay], [bx, by]) {
     const a = Math.atan2(by - ay, bx - ax);
     const wing = (t) => `${(bx - 6 * Math.cos(a + t)).toFixed(1)},${(by - 6 * Math.sin(a + t)).toFixed(1)}`;
@@ -36,7 +40,7 @@ const Figure = {
   },
 
   // near/far: { hand, elbow?, foot, knee? }; `kneeSide`/`elbowSide` say which way they bend.
-  draw({ shoulder, hip, head, near, far = {}, prop, weights = [], arrows = [] }) {
+  draw({ shoulder, hip, head, near, far = {}, prop, band, weights = [], arrows = [] }) {
     const limb = (l, faded) => [
       l.foot && this.line([hip, l.knee ?? this.bend(hip, l.foot, 22, l.kneeSide ?? 1), l.foot], 5, faded),
       l.hand && this.line([shoulder, l.elbow ?? this.bend(shoulder, l.hand, 14.5, l.elbowSide ?? -1), l.hand], 4, faded),
@@ -47,7 +51,7 @@ const Figure = {
       <path d="M4 95.5h112" stroke-width="1.5" opacity=".3"/>${prop ? this.props[prop] : ''}
       ${limb(far, !far.solid)}${this.line([hip, shoulder], 6)}
       <circle cx="${head[0].toFixed(1)}" cy="${head[1].toFixed(1)}" r="7" fill="currentColor" stroke="none"/>
-      ${limb(near)}${weights.map((w) => this.dumbbell(w)).join('')}${arrows.map(([a, b]) => this.arrow(a, b)).join('')}</svg>`;
+      ${limb(near)}${band ? this.band(band) : ''}${weights.map((w) => this.dumbbell(w)).join('')}${arrows.map(([a, b]) => this.arrow(a, b)).join('')}</svg>`;
   },
 };
 
@@ -95,6 +99,39 @@ const EXERCISES = {
     sore: 'Do it without dumbbells.',
     start: { shoulder: [56, 22], hip: [53, 50], near: { hand: [58, 50], foot: [72, 78] }, far: { foot: [46, 92], hand: [52, 50] }, prop: 'step' },
     finish: { shoulder: [79, 7], hip: [79, 35], near: { hand: [83, 35], foot: [79, 78] }, far: { foot: [73, 78], hand: [75, 35] }, prop: 'step', arrows: [[[42, 60], [42, 34]]] },
+  },
+  // The same pull and push with a band, or with nothing at all.
+  bandrow: {
+    group: 'strength', name: 'Band row, sitting', reps: '10 times', works: 'Upper back',
+    steps: ['Sit on the floor with your legs out, the band around your feet, one end in each hand.', 'Sit tall with straight arms.', 'Pull your hands to your ribs, elbows close. Go back slowly.'],
+    watch: 'Check that the band sits well on your feet, so it can’t jump off.',
+    sore: 'Pull with the good arm only.',
+    start: { shoulder: [43, 60], hip: [40, 88], near: { hand: [71, 66], foot: [84, 89] }, band: [[71, 66], [87, 85]] },
+    finish: { shoulder: [41, 60], hip: [40, 88], near: { hand: [50, 76], elbow: [30, 72], foot: [84, 89] }, band: [[50, 76], [87, 85]], arrows: [[[84, 62], [62, 62]]] },
+  },
+  bandpress: {
+    group: 'strength', name: 'Band press, standing', reps: '10 times', works: 'Chest and back of the arms',
+    steps: ['Put the band around your back, under your arms, one end in each hand.', 'Stand with one foot in front, hands next to your chest.', 'Push straight ahead until your arms are long. Come back slowly.'],
+    watch: 'Wrists straight, in line with your forearms.',
+    sore: 'Leave this one out until it stops hurting.',
+    start: { shoulder: [52, 22], hip: [50, 50], near: { hand: [66, 29], elbow: [53, 36], foot: [64, 92] }, far: { foot: [38, 92] }, band: [[47, 30], [66, 29]] },
+    finish: { shoulder: [52, 22], hip: [50, 50], near: { hand: [80, 27], foot: [64, 92] }, far: { foot: [38, 92] }, band: [[47, 30], [80, 27]], arrows: [[[84, 10], [104, 10]]] },
+  },
+  backlift: {
+    group: 'strength', name: 'Back lift', reps: '10 times', works: 'Upper and lower back',
+    steps: ['Lie on your belly, arms along your body, palms down.', 'Lift your head and chest a little and squeeze your shoulder blades together.', 'Hold 2 seconds, lower slowly.'],
+    watch: 'Look at the floor, so your neck stays long.',
+    sore: 'Lift only as far as it feels good.',
+    start: { shoulder: [36, 88], hip: [64, 89], near: { hand: [63, 86], foot: [108, 91] } },
+    finish: { shoulder: [39, 77], hip: [64, 89], near: { hand: [66, 79], foot: [108, 91] }, arrows: [[[24, 58], [24, 42]]] },
+  },
+  wallpush: {
+    group: 'strength', name: 'Push-up against a wall', reps: '10 times', works: 'Chest and back of the arms',
+    steps: ['Stand a big step from a wall, hands on it at chest height.', 'Bend your arms and bring your chest towards the wall, body in one line.', 'Push back until your arms are long.'],
+    watch: 'Hips stay in line with your shoulders and heels.',
+    sore: 'Leave this one out until it stops hurting.',
+    start: { shoulder: [76, 25], hip: [65.9, 51], near: { hand: [103.5, 31], foot: [50, 92] }, prop: 'wall' },
+    finish: { shoulder: [88, 31], hip: [73.2, 54.7], near: { hand: [103.5, 35], foot: [50, 92] }, prop: 'wall', arrows: [[[60, 12], [78, 12]]] },
   },
   deadbug: {
     group: 'strength', name: 'Dead bug', reps: '10 each side', works: 'Belly and lower back',

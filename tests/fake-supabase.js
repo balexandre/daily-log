@@ -38,7 +38,7 @@
       unique: [['user_id', 'day']],
     },
     training: {
-      columns: ['user_id', 'enabled', 'start_day', 'weeks', 'paused_weeks', 'midweek', 'created_at', 'days_history', 'strava_ignored', 'swaps', 'rower'],
+      columns: ['user_id', 'enabled', 'start_day', 'weeks', 'paused_weeks', 'midweek', 'created_at', 'days_history', 'strava_ignored', 'swaps', 'rower', 'gear'],
       defaults: { enabled: false, weeks: 12, paused_weeks: [], midweek: 'lift', days_history: [], strava_ignored: [] },
       unique: [['user_id']],
     },
@@ -79,7 +79,7 @@
       screen_time: oneOf('under4', '4to8', 'over8'),
       exercise: oneOf('none', 'walk', 'workout'),
     },
-    training: { start_day: (v) => DAY.test(v), weeks: (v) => v === undefined || (v >= 1 && v <= 12), midweek: oneOf('lift', 'ride'), days_history: (v) => Array.isArray(v), strava_ignored: (v) => Array.isArray(v), swaps: (v) => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v)), rower: (v) => v === undefined || typeof v === 'boolean' },
+    training: { start_day: (v) => DAY.test(v), weeks: (v) => v === undefined || (v >= 1 && v <= 12), midweek: oneOf('lift', 'ride'), days_history: (v) => Array.isArray(v), strava_ignored: (v) => Array.isArray(v), swaps: (v) => v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v)), rower: (v) => v === undefined || typeof v === 'boolean', gear: (v) => v == null || (Array.isArray(v) && v.every((g) => ['bike', 'road', 'rower', 'shoes', 'dumbbells', 'band', 'box'].includes(g))) },
     training_checkins: { week: (v) => DAY.test(v), next: oneOf('easier', 'same', 'harder') },
     habit_marks: { day: (v) => DAY.test(v), habit_id: (v) => typeof v === 'string' },
   };

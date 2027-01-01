@@ -99,7 +99,8 @@ create table public.training (
   days_history jsonb not null default '[]' check (jsonb_typeof(days_history) = 'array'),  -- [{ "from": Monday, "days": 2-5 }]: a change leaves past weeks alone
   strava_ignored text[] not null default '{}',                                  -- activities you deleted here, so they don't come back
   swaps jsonb not null default '{}' check (jsonb_typeof(swaps) = 'object'),     -- { "2027-01-02": "row" }: what you picked instead for a day
-  rower boolean not null default false                                          -- a rowing machine at home: some rides become rowing
+  rower boolean not null default false,                                         -- only used while gear is null
+  gear text[] check (gear <@ array['bike', 'road', 'rower', 'shoes', 'dumbbells', 'band', 'box'])  -- what you can train with; null until you answer
 );
 
 -- The Sunday check-in, one per week.
