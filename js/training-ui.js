@@ -19,6 +19,8 @@ function trainingPart() {
     stravaCode: '',          // pasted by hand, when Strava came back in another browser
     stravaReturn: null,      // the code Strava sent back to this page
     stravaBusy: false,
+    stravaSeenAt: Number(localStorage.getItem('strava-checked')),   // the last check that worked, on this device
+    clock: Date.now(),       // moves every minute, for "35m ago"
     stravaNote: '',          // how the last check went, shown on the card
 
     TRAINING_KINDS, PLAN_LENGTHS, SESSION_DAYS, EFFORTS, HIIT_MENU, HIIT_PLACES, GEAR, EXERCISES, TRAINING_RULES, ACTIVITIES, ACTIVITY_KINDS,
@@ -66,6 +68,7 @@ function trainingPart() {
       this.stravaCheckedAt = 0;
       this.stravaCode = '';
       this.stravaNote = '';
+      this.stravaSeen(0);
     },
 
     // Setup ------------------------------------------------------------------
@@ -564,7 +567,27 @@ function trainingPart() {
       this.strava = null;
       this.stravaActivities = [];
       this.stravaAsk = [];
+      this.stravaSeen(0);
       this.showToast('Strava is disconnected');
+    },
+
+    stravaSeen(at) {
+      this.stravaSeenAt = at;
+      this.clock = Date.now();
+      if (at) localStorage.setItem('strava-checked', at);
+      else localStorage.removeItem('strava-checked');
+    },
+
+    // "just now", "35m ago", "3h ago", "2d ago"
+    get stravaAgo() {
+      const minutes = Math.max(0, Math.floor((this.clock - this.stravaSeenAt) / 60000));
+      if (minutes < 1) return 'just now';
+      if (minutes < 60) return `${minutes}m ago`;
+      return minutes < 1440 ? `${Math.floor(minutes / 60)}h ago` : `${Math.floor(minutes / 1440)}d ago`;
+    },
+
+    get stravaSeenText() {
+      return new Date(this.stravaSeenAt).toLocaleString(undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
     },
 
     get stravaStatus() {
@@ -592,12 +615,12 @@ function trainingPart() {
         localStorage.removeItem('strava-failed');
         if (this.sheet) return;   // a card was opened meanwhile: closing it checks again
         this.stravaCheckedAt = Date.now();
+        this.stravaSeen(this.stravaCheckedAt);
         this.stravaActivities = activities.filter((a) => a.day >= since && a.day >= this.training.start_day);
         const wasGood = this.isGoodWeek({ monday: Training.monday(Dates.key()) });
         const count = await this.fillFromStrava();
         const nowGood = !wasGood && this.trainingOn && this.isGoodWeek({ monday: Training.monday(Dates.key()) });
-        const time = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        this.stravaNote = `Checked at ${time}: ${[count ? `${count} filled in` : null, this.stravaAsk.length ? 'a day with more than one activity, choose what counts' : null].filter(Boolean).join(', ') || 'nothing new'}.`;
+        this.stravaNote = `Last check: ${[count ? `${count} filled in` : null, this.stravaAsk.length ? 'a day with more than one activity, choose what counts' : null].filter(Boolean).join(', ') || 'nothing new'}.`;
         if (count) this.showToast((count === 1 ? '1 activity filled in from Strava' : `${count} activities filled in from Strava`) + (nowGood ? ' · That makes it a good week!' : ''));
         else if (force) this.showToast(this.stravaAsk.length ? 'You did more than one thing. Choose what counts under Training' : 'Nothing new on Strava');
       } catch (e) {

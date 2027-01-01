@@ -88,7 +88,7 @@ test('Strava fills in sessions, keeps your effort, and never comes back after a 
   await tab(page, 'Setup').click();
   await button(page, 'Check Strava now').click();
   await expect(toast(page)).toContainText('Nothing new on Strava');
-  await expect(page.getByText(/Checked at .*: nothing new/)).toBeVisible();
+  await expect(page.getByText(/Last check: nothing new/)).toBeVisible();
   expect(await entries(page)).toHaveLength(2);
 });
 
@@ -543,4 +543,26 @@ test('without migrations 004 and 005 a pick still works, it just is not remember
   await expect(row(page, 'Wed')).toContainText(/Easy run[\s\S]*instead of Strength/);
   await tab(page, 'Setup').click();
   await expect(page.getByText('What can you train with?')).toHaveCount(0);
+});
+
+test('how long ago Strava was checked, with the exact time on hover and tap', async ({ page }) => {
+  await openApp(page, { now: '2027-01-02T10:00:00Z', hash: 'setup', seed: seed({ strava_accounts: [ANA] }) });
+  const checked = page.getByRole('button', { name: /^checked / });
+  await expect(checked).toHaveText('checked just now');
+  await page.clock.setFixedTime(new Date('2027-01-02T10:35:00Z'));
+  const minute = () => page.evaluate(() => { Alpine.$data(document.querySelector('[x-data]')).clock = Date.now(); });
+  await minute();
+  await expect(checked).toHaveText('checked 35m ago');
+  await expect(checked).toHaveAttribute('title', /2 January 2027|January 2, 2027/);
+  await checked.click();
+  await expect(toast(page)).toContainText('Last checked Saturday');
+
+  // A check that fails doesn't count, and the time is still there after a reload.
+  await page.clock.setFixedTime(new Date('2027-01-02T13:10:00Z'));
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('fake-db')); localStorage.setItem('strava-failed', Date.now()); localStorage.setItem('fake-db', JSON.stringify(d)); });
+  await page.reload();
+  await expect(checked).toHaveText('checked 3h ago');
+  page.on('dialog', (d) => d.accept());
+  await button(page, 'Disconnect').click();
+  await expect(checked).toHaveCount(0);
 });

@@ -48,9 +48,10 @@ function app() {
       // A phone keeps the app open overnight: move on to the new day when it comes back (or at midnight).
       document.addEventListener('visibilitychange', () => {
         this.checkNewDay();
+        this.clock = Date.now();
         if (!document.hidden) this.syncStrava();
       });
-      setInterval(() => this.checkNewDay(), 60000);
+      setInterval(() => { this.checkNewDay(); this.clock = Date.now(); }, 60000);
       this.$watch('sheet', (sheet) => {
         if (sheet) return;
         this.checkNewDay();
