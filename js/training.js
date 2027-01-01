@@ -84,9 +84,13 @@ const TRAINING_RULES = [
   ['Did something else?', 'It counts. Moving matters more than matching the plan.'],
   ['Two missed in a row?', 'The next one is the 10-minute version.'],
   ['Sick, injured or away?', 'Pause the week. You come back with an easy week, then carry on where you stopped.'],
-  ['No catching up.', 'And nothing extra beyond the plan.'],
+  ['Two make a good week.', 'Any two activities of about 10 minutes or more. Pausing a week doesn’t break your row.'],
+  ['No catching up.', 'Something extra and easy is fine, a second hard session is not.'],
   ['Success is sessions done,', 'not kilos.'],
 ];
+
+// What you can log instead of a session, or on top of the plan.
+const ACTIVITIES = ['Walk', 'Run', 'Ride', 'Weights', 'HIIT', 'Swim', 'Something else'];
 
 // The lengths to choose from: each one ends with an easy week.
 const PLAN_LENGTHS = [4, 8, 12];
@@ -286,6 +290,24 @@ const Training = {
   missedTwo(sessions, done, today, since) {
     const past = sessions.filter((s) => s.core && s.day < today && s.day >= since);
     return past.length >= 2 && past.slice(-2).every((s) => !done(s));
+  },
+
+  // Two activities make a good week. Only weeks so far; `countOf(week)` gives how many you did.
+  // `row` is how many good ones in a row: a paused week doesn't break it, nor does this week while it can still become one.
+  GOOD_WEEK: 2,
+  goodWeeks(weeks, countOf, today) {
+    const list = weeks.filter((w) => w.monday <= today).map((w) => {
+      const count = countOf(w);
+      return { monday: w.monday, count, good: count >= this.GOOD_WEEK, open: w.type === 'pause' || Dates.addDays(w.monday, 6) >= today };
+    });
+    let row = 0;
+    let best = 0;
+    for (const w of list) {
+      if (w.good) row += 1;
+      else if (!w.open) row = 0;
+      best = Math.max(best, row);
+    }
+    return { list, row, best };
   },
 
   // Each weighing with the average of that day and the six before it.

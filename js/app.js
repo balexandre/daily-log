@@ -315,7 +315,7 @@ function app() {
 
     // The Delete button in a panel opened from the timeline.
     async deleteEditedEntry() {
-      const entry = [...this.dayEntries, ...this.sessionLog].find((e) => e.id === this.form.id);
+      const entry = [...this.dayEntries, ...this.sessionLog, ...this.extraLog].find((e) => e.id === this.form.id);
       if (!entry || !confirm(`Delete “${this.describe(entry).title}”?`)) return;
       await this.removeEntry(entry);
       this.sheet = null;
@@ -332,6 +332,7 @@ function app() {
     editEntry(entry) {
       const d = entry.details || {};
       if (d.slot && this.training) return this.editSession(entry);
+      if (d.extra && this.training) return this.openExtra(entry);
       const when = { id: entry.id, date: entry.day, time: Dates.hhmm(entry.at) };
       if (entry.kind === 'symptom') {
         this.openSymptom(entry.symptom_id);
@@ -379,7 +380,7 @@ function app() {
         case 'water': return { title: 'Water · 1 glass', tags: [] };
         case 'drink': return { title: `Drink · ${d.name}`, tags: d.tags ?? [] };
         case 'stress': return { title: `Stress · ${d.level}`, tags: [] };
-        case 'exercise': return d.slot ? this.describeSession(d) : { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
+        case 'exercise': return d.slot || d.extra ? this.describeSession(d) : { title: capitalize(d.type) + (d.minutes ? ` · ${d.minutes} min` : ''), tags: [] };
         case 'meds': return { title: `Meds · ${d.name}`, tags: [] };
         default: return { title: capitalize(entry.kind), tags: [] };
       }

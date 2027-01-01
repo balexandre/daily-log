@@ -40,29 +40,41 @@ const Strava = {
 
   // Decides what each activity counts for. Doing something matters more than doing the planned thing, so any kind counts.
   // A day with one activity is filled in by itself (`fill`). With more, you choose (`ask`): each comes with a suggestion.
-  // Returns { fill: [{ activity, session }], ask: [{ day, picks: { activity id: slot } }] }.
-  sort(activities, sessions, entryOf, { today, ignored = [] }) {
+  // What fits nowhere is an `extra`. `extras` are the ones already logged.
+  // Returns { fill: [{ activity, session }], ask: [{ day, picks: { activity id: slot } }], extra: [activity] }.
+  sort(activities, sessions, entryOf, { today, ignored = [], extras = [] }) {
     const free = new Set(sessions.filter((s) => s.kind !== 'free' && !entryOf(s)?.details.strava));
-    const used = new Set(sessions.flatMap((s) => this.ids(entryOf(s))));
+    const used = new Set([...sessions.map(entryOf), ...extras].flatMap((e) => this.ids(e)));
     const long = activities.filter((a) => this.minutes(a) >= this.MIN_MINUTES && !ignored.includes(a.id));
     const fill = [];
     const ask = [];
+    const extra = [];
     for (const day of [...new Set(long.map((a) => a.day))].sort()) {
       const all = long.filter((a) => a.day === day);
       if (all.every((a) => used.has(a.id))) continue;
       const filled = sessions.filter((s) => entryOf(s)?.details.strava && entryOf(s).day === day);
-      if (filled.some((s) => entryOf(s).details.effort != null)) continue;   // you already said how that day went: the rest is extra
-      if (all.length === 1) {
+      if (filled.some((s) => entryOf(s).details.effort != null)) {
+        extra.push(...all.filter((a) => !used.has(a.id)));   // you already said how that day went
+      } else if (all.length === 1) {
         const pairs = this.place(all, free, entryOf, today);
         pairs.forEach((p) => free.delete(p.session));
         fill.push(...pairs);
+        if (!pairs.length) extra.push(...all);
       } else {
         const pairs = this.place(all, new Set([...filled, ...free]), (s) => (filled.includes(s) ? null : entryOf(s)), today);
         pairs.forEach((p) => free.delete(p.session));
         ask.push({ day, picks: Object.fromEntries(pairs.map((p) => [p.activity.id, p.session.slot])) });
       }
     }
-    return { fill, ask };
+    return { fill, ask, extra };
+  },
+
+  // The extra you already added by hand that this activity is: same day, same kind, about as long.
+  sameExtra(activity, extras) {
+    const kind = { walk: 'Walk', ride: 'Ride', lift: 'Weights', hiit: 'HIIT' }[STRAVA_SPORTS[activity.sport]?.[0]] ?? this.sportName(activity.sport);
+    const minutes = this.minutes(activity);
+    return extras.find(({ day, details: d }) => day === activity.day && !d.strava && (d.name === kind || d.name === 'Something else')
+      && Math.abs(d.minutes - minutes) <= Math.max(5, minutes * 0.2));
   },
 
   // Finds a session among `free` for each activity of one day, the longest first.
