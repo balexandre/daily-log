@@ -5,7 +5,7 @@
 const TRAINING_KINDS = {
   walk: { label: 'Walk', color: 'walk', icon: '<circle cx="13" cy="4" r="1.8"/><path d="M13 8l-2 6 3 3 1 5M11 14l-3 7M13 8l-4 2-1 3M13 8l2 3 3 1"/>' },
   ride: { label: 'Ride', color: 'ride', icon: '<circle cx="6" cy="16.5" r="3.8"/><circle cx="18" cy="16.5" r="3.8"/><path d="M6 16.5L9.5 9h6l2.5 7.5M9.5 9l3 7.5 3-7.5M8 7h3M15.5 9l-.5-3h2.5"/>' },
-  lift: { label: 'Weights', color: 'lift', icon: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>' },
+  lift: { label: 'Strength', color: 'lift', icon: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>' },
   row: { label: 'Row', color: 'row', icon: '<circle cx="9" cy="5" r="1.8"/><path d="M8.5 9L7 15.5l5-3 3.5 4M8.5 9.5l5 1.5 6.5-3M3 19.5h18"/>' },
   run: { label: 'Run', color: 'run', icon: '<circle cx="15" cy="4" r="1.8"/><path d="M13 8l-3 5 4 2.5-1.5 5.5M10 13l-2 4H4M13 8l-4 .5L7 11M13 8l2.5 3.5H19"/>' },
   swim: { label: 'Swim', color: 'other', icon: '<path d="M3 15c2 0 2 1.5 4.5 1.5S10 15 12 15s2.5 1.5 4.5 1.5S19 15 21 15M3 19.5c2 0 2 1.5 4.5 1.5S10 19.5 12 19.5s2.5 1.5 4.5 1.5S19 19.5 21 19.5M6 12l6-4-3-3M12 8l3 4"/><circle cx="18" cy="9" r="1.8"/>' },
@@ -63,7 +63,24 @@ const STRETCHES = {   // about 1 minute each
   other: ['calf', 'hamstring'],
 };
 
-const LIFT_MOVES = ['squat', 'row', 'bridge', 'press', 'stepup', 'deadbug'];
+// What you can train with. Each one changes what the plan suggests; on the day you can still pick anything.
+const GEAR = {
+  bike: { label: 'Indoor bike', does: 'Rides, and HIIT on the bike', icon: TRAINING_KINDS.ride.icon },
+  road: { label: 'Outdoor bike', does: 'Rides, outside when it’s dry', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>' },
+  rower: { label: 'Rowing machine', does: 'Some sessions become rowing', icon: TRAINING_KINDS.row.icon },
+  shoes: { label: 'Running shoes', does: 'Some sessions become easy runs', icon: TRAINING_KINDS.run.icon },
+  dumbbells: { label: 'Dumbbells', does: 'Rows, presses and heavier squats', icon: TRAINING_KINDS.lift.icon },
+  band: { label: 'Elastic band', does: 'Rows and presses with the band', icon: '<ellipse cx="12" cy="12" rx="9" ry="5"/><ellipse cx="12" cy="12" rx="6" ry="2.5"/>' },
+  box: { label: 'Sturdy box or step', does: 'Step-ups, no jumping', icon: '<path d="M4 20v-6h6V8h10v12zM4 14h6v6M10 14v6"/>' },
+};
+const DEFAULT_GEAR = ['bike', 'dumbbells', 'box'];   // before you answered
+
+// The six strength moves: legs, pull, bottom, push, one leg, belly. With dumbbells and a band, they take turns.
+const liftMoves = (gear, n = 1) => {
+  const has = (id) => gear.includes(id);
+  const band = has('band') && (!has('dumbbells') || n % 2 === 0);
+  return ['squat', band ? 'bandrow' : has('dumbbells') ? 'row' : 'backlift', 'bridge', band ? 'bandpress' : has('dumbbells') ? 'press' : 'wallpush', has('box') ? 'stepup' : 'lunge', 'deadbug'];
+};
 
 // ride: minutes · rounds: weights · hiit: menu id · effort (to): HIIT target · extra: optional Sunday ride
 const TRAINING_PLAN = [
@@ -78,7 +95,7 @@ const TRAINING_PLAN = [
   { ride: 40, rounds: 3, hiit: 8, effort: 8, extra: 60 },
   { ride: 45, rounds: 3, hiit: 6, effort: 8, effortTo: 9, extra: 60 },
   { ride: 45, rounds: 3, hiit: 2, blocks: 3, effort: 8, effortTo: 9, extra: 60 },
-  { ride: 30, rounds: 2, hiit: 1, effort: 7, extra: 0, label: 'Easy finish', note: 'Same HIIT as week 1 at the same effort: compare your watts.' },
+  { ride: 30, rounds: 2, hiit: 1, effort: 7, extra: 0, label: 'Easy finish', note: 'Same HIIT as week 1 at the same effort: compare your watts.', noteNeeds: 'bike' },
 ];
 const COMEBACK = { ride: 20, rounds: 1, hiit: 1, effort: 6, extra: 0, label: 'Easy week back' };
 
@@ -152,44 +169,48 @@ const Training = {
     return SESSION_DAYS[days] ? days : DEFAULT_DAYS;
   },
 
-  // A session of any kind, as long and as hard as the week's numbers say.
+  // A session of any kind, as long and as hard as the week's numbers say, with the gear you have.
   activity(kind, p, minutes = p.ride) {
+    const { gear = DEFAULT_GEAR, n = 1 } = p;
+    const hiit = gear.includes('bike') ? p.hiit : this.hiit(p.hiit).place === 'floor' ? p.hiit : this.hiitFor('floor', n);
     const session = {
       walk: { title: '5 km walk', km: 5, minutes: 60, effort: 3 },
       run: { title: 'Easy run', minutes: Math.min(30, minutes), effort: 5 },
-      ride: { title: 'Steady ride', minutes, effort: 5 },
+      ride: { title: 'Steady ride', minutes, effort: 5, outside: gear.includes('road') && (gear.includes('bike') ? 'maybe' : 'always') },
       row: { title: 'Steady row', minutes: Math.min(30, minutes), effort: 5 },   // the whole body works, so never longer than 30
-      lift: { title: 'Weights', rounds: p.rounds, minutes: 5 + p.rounds * 10, effort: 5 },
-      hiit: { title: 'HIIT', hiit: p.hiit, blocks: p.blocks, pick: p.pick, effort: p.effort, effortTo: p.effortTo },
+      lift: { title: 'Strength', rounds: p.rounds, minutes: 5 + p.rounds * 10, effort: 5, moves: liftMoves(gear, n), loaded: gear.includes('dumbbells') },
+      hiit: { title: 'HIIT', box: gear.includes('box'), hiit, blocks: p.blocks, pick: p.pick, effort: p.effort, effortTo: p.effortTo },
       swim: { title: 'Easy swim', minutes: Math.min(30, minutes), effort: 5 },
       other: { title: 'Something else', minutes: 20, effort: 5 },
     }[kind];
     if (kind === 'hiit') {
-      session.title = `HIIT · ${this.hiit(p.hiit).name}`;
+      session.title = `HIIT · ${this.hiit(hiit).name}`;
       session.minutes = this.total(this.segments({ kind, ...session }));
     }
     return { kind, ...session };
   },
 
   // The seven days of a week: what to do, for how long, how hard. `swaps` has what you picked instead, by day;
-  // such a session keeps what the plan said as `suggested`. With a `rower`, one of the rides is rowing.
-  sessions(week, { next = 'same', midweek = 'lift', days = DEFAULT_DAYS, rower = false, swaps = {} } = {}) {
-    const p = this.numbers(week, next);
+  // such a session keeps what the plan said as `suggested`. `gear` decides the kinds: the steady sessions are rides, rowing or
+  // runs, the first one you can do being the main one and the others taking turns. With none of those they're brisk walks.
+  sessions(week, { next = 'same', midweek = 'lift', days = DEFAULT_DAYS, gear = DEFAULT_GEAR, swaps = {} } = {}) {
+    const p = { ...this.numbers(week, next), gear, n: week.n };
+    const [main = null, ...others] = [(gear.includes('bike') || gear.includes('road')) && 'ride', gear.includes('rower') && 'row', gear.includes('shoes') && 'run'].filter(Boolean);
+    const other = others[week.n % others.length] ?? main;
     const walk = this.activity('walk', p);
-    const ride = (minutes) => this.activity('ride', p, minutes);
-    const row = (minutes) => this.activity(rower ? 'row' : 'ride', p, minutes);
-    const strength = midweek === 'ride' ? ride(p.ride) : this.activity('lift', p);
+    const steady = (kind, minutes) => (kind ? this.activity(kind, p, minutes) : { kind: 'walk', title: 'Brisk walk', minutes, effort: 4 });
+    const strength = midweek === 'ride' ? steady(main, p.ride) : this.activity('lift', p);
     const free = { kind: 'free', title: 'Free, or a session you moved' };
     const plans = {
       mon: walk,
       // With two days a week, rides and weights take turns.
-      // With a rower, so do rides and rowing when there's only one of them a week.
-      tue: days === 2 && week.n % 2 === 0 ? strength : days <= 3 && week.n % 4 > 1 ? row(p.ride) : ride(p.ride),
+      // So do the kinds of steady session when there's only one of them a week.
+      tue: days === 2 && week.n % 2 === 0 ? strength : steady(days <= 3 && week.n % 4 > 1 ? other : main, p.ride),
       wed: strength,
       thu: walk,
-      fri: days === 5 ? strength : row(p.ride),
+      fri: days === 5 ? strength : steady(other, p.ride),
       sat: this.activity('hiit', p),
-      sun: days === 5 ? row(p.extra || p.ride) : p.extra ? { ...ride(p.extra), title: 'Steady ride (optional)' } : { kind: 'free', title: 'Rest and check-in' },
+      sun: days === 5 ? steady(other, p.extra || p.ride) : p.extra ? ((s) => ({ ...s, title: `${s.title} (optional)` }))(steady(main, p.extra)) : { kind: 'free', title: 'Rest and check-in' },
     };
     return SLOTS.map((slot, i) => {
       const core = SESSION_DAYS[days].includes(slot);
@@ -205,7 +226,7 @@ const Training = {
   did(details) {
     const d = details;
     const other = d.session ? Strava.instead(d) : null;
-    const named = (name) => ACTIVITY_KINDS.find((k) => k === name || TRAINING_KINDS[k].label === name) ?? 'other';
+    const named = (name) => ACTIVITY_KINDS.find((k) => k === name || TRAINING_KINDS[k].label === name) ?? (name === 'Weights' ? 'lift' : 'other');
     const kind = d.session && !other ? d.session : d.strava ? Strava.kind(d.strava.sport) : named(other ?? d.name ?? d.type);
     const from = d.session ? d.swapped ?? d.session : kind;
     return { kind, name: other ?? d.name ?? capitalize(d.type ?? 'Exercise'), insteadOf: from === kind ? null : TRAINING_KINDS[from].label };
@@ -231,12 +252,12 @@ const Training = {
       add('Stretch', moves.length, 1, 'Slowly, without bouncing. It may pull a little, never hurt.', { moves, outside });
     };
     if (session.kind === 'walk') {
-      add('Walk', short ? 10 : session.minutes, 3, short ? '5 minutes out, 5 minutes back.' : 'With your audiobook, at a pace where you can chat. Short on time? Turn around earlier, it still counts.');
+      add('Walk', short ? 10 : session.minutes, session.effort, short ? '5 minutes out, 5 minutes back.' : session.effort > 3 ? 'Fast enough to feel warm and breathe a bit deeper. You can still chat.' : 'With your audiobook, at a pace where you can chat. Short on time? Turn around earlier, it still counts.');
       stretch();
     } else if (session.kind === 'ride') {
       if (!short) add('Before you get on', 2, 2, 'Wake up your hips.', { moves: ['legswing', 'hinge'], outside: true });
       add('Warm up on the bike', short ? 2 : 3, 3, 'Light gear, easy legs.');
-      add('Ride steady', short ? 7 : session.minutes - 6, session.effort, 'A gear where you still speak in full sentences, but feel warm.');
+      add('Ride steady', short ? 7 : session.minutes - 6, session.effort, `A gear where you still speak in full sentences, but feel warm.${{ maybe: ' Dry and mild today? Go outside, it counts the same.', always: ' Rain or ice? Pick something else for today.' }[session.outside] ?? ''}`);
       add('Cool down on the bike', short ? 1 : 3, short ? 3 : 2, 'Light gear, let your breathing calm down.');
       stretch();
     } else if (session.kind === 'row') {
@@ -258,10 +279,12 @@ const Training = {
       stretch();
     } else if (session.kind === 'lift') {
       add('Warm up', short ? 3 : 4, 3, 'One minute of each, slowly and easily.', { moves: WARMUP_MOVES.slice(0, short ? 3 : 4) });
-      add('Weights', short ? 7 : session.minutes - 4, session.effort, `${short || session.rounds === 1 ? 'Go through the moves once' : `Go through all the moves, ${session.rounds} times in total`}. Rest 1 minute between moves. Stop each one when you could still do 4 more.`, { moves: short ? LIFT_MOVES.slice(0, 3) : LIFT_MOVES, full: true });
+      const moves = session.moves ?? liftMoves(DEFAULT_GEAR);
+      add('Strength', short ? 7 : session.minutes - 4, session.effort, `${short || session.rounds === 1 ? 'Go through the moves once' : `Go through all the moves, ${session.rounds} times in total`}. Rest 1 minute between moves. Stop each one when you could still do 4 more.`, { moves: short ? moves.slice(0, 3) : moves, full: true });
       stretch();
     } else if (session.kind === 'hiit') {
-      const menu = this.hiit(session.hiit);
+      const menu = { ...this.hiit(session.hiit) };
+      if (session.box === false) menu.moves = menu.moves?.map((m) => (m === 'stepup' ? 'lunge' : m));
       const bike = menu.place === 'bike';
       const effort = short ? Math.min(7, session.effort) : session.effort;
       const main = short
@@ -317,7 +340,7 @@ const Training = {
     return [
       session.kind === 'hiit' ? HIIT_PLACES[this.hiit(session.hiit).place].toLowerCase() : null,
       session.kind === 'walk' ? `about ${session.minutes} min` : `${session.minutes} min`,
-      session.rounds ? `${session.rounds} ${session.rounds === 1 ? 'round' : 'rounds'} of ${LIFT_MOVES.length} × 10` : null,
+      session.rounds ? `${session.rounds} ${session.rounds === 1 ? 'round' : 'rounds'} of 6 × 10` : null,
       `effort ${this.effortLabel(session)}`,
     ].filter(Boolean).join(' · ');
   },

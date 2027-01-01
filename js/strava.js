@@ -79,9 +79,9 @@ const Strava = {
 
   // The extra you already added by hand that this activity is: same day, same kind, about as long.
   sameExtra(activity, extras) {
-    const kind = TRAINING_KINDS[this.kind(activity.sport)].label;
+    const kind = this.kind(activity.sport);
     const minutes = this.minutes(activity);
-    return extras.find(({ day, details: d }) => day === activity.day && !d.strava && (d.name === kind || d.name === 'Something else')
+    return extras.find(({ day, details: d }) => day === activity.day && !d.strava && [kind, 'other'].includes(Training.did(d).kind)
       && Math.abs(d.minutes - minutes) <= Math.max(5, minutes * 0.2));
   },
 
