@@ -862,7 +862,7 @@
                           </details>
                         </div>
                       </template>
-                      <span class="text-xs font-semibold text-muted">Powered by Strava</span>
+                      <p class="text-xs font-semibold text-muted">Powered by Strava<template x-if="strava && stravaSeenAt"><span> · <button type="button" class="font-semibold underline decoration-dotted underline-offset-2" :title="stravaSeenText" @click="showToast(`Last checked ${stravaSeenText}`)" x-text="`checked ${stravaAgo}`"></button></span></template></p>
                     </div>
                   </template>
                 </div>
